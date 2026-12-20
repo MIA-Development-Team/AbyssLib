@@ -47,7 +47,6 @@ public final class SectionedCreativeTabRenderer {
     private static final int VISIBLE_ROWS = 5;
     private static final int GRID_LEFT = 8;
     private static final int GRID_TOP = 17;
-    private static final int GRID_WIDTH = 162;
     private static final int ROW_HEIGHT = 18;
 
     /**
@@ -145,10 +144,19 @@ public final class SectionedCreativeTabRenderer {
         int firstVisibleRow = tab.visibleStartRow(scrollOffset);
         Font font = Minecraft.getInstance().font;
 
-        for (SectionedCreativeModeTab.SectionLayout section : tab.sectionLayouts()) {
+        var headings = tab.sectionLayouts();
+        int low = 0;
+        int high = headings.size();
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (headings.get(mid).headingRow() < firstVisibleRow) low = mid + 1;
+            else high = mid;
+        }
+        for (int i = low; i < headings.size(); i++) {
+            var section = headings.get(i);
             int visibleRow = section.headingRow() - firstVisibleRow;
-            if (visibleRow < 0 || visibleRow >= VISIBLE_ROWS) {
-                continue;
+            if (visibleRow >= VISIBLE_ROWS) {
+                break;
             }
             int y = GRID_TOP + visibleRow * ROW_HEIGHT;
             if (section.hasBannerTexture()) {
@@ -176,10 +184,13 @@ public final class SectionedCreativeTabRenderer {
     private static void drawBannerTexture(GuiGraphics graphics, int top, ResourceLocation texture, int width) {
         ResourceLocation tex = assetTexture(texture);
         ensurePresetTexture(tex);
-        RenderSystem.setShaderTexture(0, tex);
-        graphics.blit(tex, GRID_LEFT, top, width, ROW_HEIGHT,
-                0.0F, 0.0F, width, ROW_HEIGHT, width, ROW_HEIGHT);
-        graphics.flush();
+        int previous = RenderSystem.getShaderTexture(0);
+        try {
+            graphics.blit(tex, GRID_LEFT, top, width, ROW_HEIGHT,
+                    0.0F, 0.0F, width, ROW_HEIGHT, width, ROW_HEIGHT);
+        } finally {
+            RenderSystem.setShaderTexture(0, previous);
+        }
     }
 
     private static void drawBanner(GuiGraphics graphics, int top, BannerStyle style, int width) {
@@ -190,16 +201,7 @@ public final class SectionedCreativeTabRenderer {
             graphics.fill(GRID_LEFT + 1, top, GRID_LEFT + width, top + 1, colors.borderPrimary());
             graphics.fill(GRID_LEFT + 1, top + ROW_HEIGHT - 1, GRID_LEFT + width, top + ROW_HEIGHT, colors.borderMuted());
         } else if (style instanceof BannerStyle.Texture texture) {
-            // 内置预设贴图：先确保从类路径注册过；自定义贴图走正常 MC 资产加载。
-            ResourceLocation tex = assetTexture(texture.texture());
-            ensurePresetTexture(tex);
-            // 整张贴图映射到 units×18 宽的横幅行：内置 banner_N 贴图尺寸与格数精确匹配（1:1），
-            // 自定义贴图则整张拉伸到该宽度。
-            // 显式绑定 + 立即 flush：避免 GUI 纹理纹理批次里贴图未绑定导致的黑紫块。
-            RenderSystem.setShaderTexture(0, tex);
-            graphics.blit(tex, GRID_LEFT, top, width, ROW_HEIGHT,
-                    0.0F, 0.0F, width, ROW_HEIGHT, width, ROW_HEIGHT);
-            graphics.flush();
+            drawBannerTexture(graphics, top, texture.texture(), width);
         }
     }
 
@@ -227,8 +229,12 @@ public final class SectionedCreativeTabRenderer {
         int textY = top + TITLE_TEXT_OFFSET_Y;
         // 右边留出与左边一样的边距，标题不会贴到横幅边缘
         int maxTextWidth = Math.max(bannerWidth - TITLE_TEXT_OFFSET_X * 2, 0);
-        Component shown = fitTitle(font, title, maxTextWidth);
-        int width = font.width(shown);
+        Component shown = title;
+        int width = font.width(title);
+        if (width > maxTextWidth) {
+            shown = fitTitle(font, title, maxTextWidth);
+            width = font.width(shown);
+        }
         if (width <= 0) {
             return;
         }
@@ -250,9 +256,6 @@ public final class SectionedCreativeTabRenderer {
     private static Component fitTitle(Font font, Component title, int maxWidth) {
         if (maxWidth <= 0) {
             return Component.empty();
-        }
-        if (font.width(title) <= maxWidth) {
-            return title;
         }
         int allowed = maxWidth - font.width(TITLE_ELLIPSIS);
         if (allowed <= 0) {

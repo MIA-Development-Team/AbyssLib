@@ -8,6 +8,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -150,10 +151,15 @@ public final class CreativeTabSection {
     }
 
     public List<ItemStack> itemStacks() {
-        return entries.stream()
-                .map(Supplier::get)
-                .filter(stack -> !stack.isEmpty())
-                .map(ItemStack::copy)
-                .toList();
+        List<ItemStack> stacks = new ArrayList<>();
+        forEachStack(stacks::add);
+        return List.copyOf(stacks);
+    }
+
+    void forEachStack(Consumer<ItemStack> consumer) {
+        for (Supplier<ItemStack> entry : entries) {
+            ItemStack stack = entry.get();
+            if (!stack.isEmpty()) consumer.accept(stack.copy());
+        }
     }
 }
