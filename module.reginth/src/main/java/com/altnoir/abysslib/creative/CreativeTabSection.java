@@ -1,18 +1,18 @@
 package com.altnoir.abysslib.creative;
 
-import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.Optional;
 import java.util.Set;
 
@@ -72,12 +72,17 @@ public final class CreativeTabSection {
     }
 
     public List<ItemStack> itemStacks() {
-        return itemIds.stream()
-                .map(BuiltInRegistries.ITEM::get)
-                .flatMap(Optional::stream)
-                .map(Holder.Reference::value)
-                .filter(item -> item != Items.AIR)
-                .map(Item::getDefaultInstance)
-                .toList();
+        List<ItemStack> stacks = new ArrayList<>();
+        forEachStack(stacks::add);
+        return List.copyOf(stacks);
+    }
+
+    void forEachStack(Consumer<ItemStack> consumer) {
+        for (Identifier id : itemIds) {
+            var holder = BuiltInRegistries.ITEM.get(id);
+            if (holder.isPresent() && holder.get().value() != Items.AIR) {
+                consumer.accept(holder.get().value().getDefaultInstance());
+            }
+        }
     }
 }

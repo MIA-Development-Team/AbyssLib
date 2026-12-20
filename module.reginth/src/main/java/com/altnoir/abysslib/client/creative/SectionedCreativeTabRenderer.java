@@ -40,10 +40,19 @@ public final class SectionedCreativeTabRenderer {
         int headingRows = 0;
 
         graphics.nextStratum();
-        for (SectionedCreativeModeTab.SectionLayout section : tab.sectionLayouts()) {
+        var headings = tab.sectionLayouts();
+        int low = 0;
+        int high = headings.size();
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (headings.get(mid).headingRow() < firstVisibleRow) low = mid + 1;
+            else high = mid;
+        }
+        for (int i = low; i < headings.size(); i++) {
+            var section = headings.get(i);
             int visibleRow = section.headingRow() - firstVisibleRow;
-            if (visibleRow < 0 || visibleRow >= VISIBLE_ROWS) {
-                continue;
+            if (visibleRow >= VISIBLE_ROWS) {
+                break;
             }
             headingRows |= 1 << visibleRow;
 

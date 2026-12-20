@@ -2,7 +2,8 @@ package com.altnoir.abysslib.creative;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Mth;
+import net.neoforged.neoforge.event.EventHooks;
+import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenCustomHashMap;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackLinkedSet;
@@ -24,6 +25,8 @@ public final class SectionedCreativeModeTab extends CreativeModeTab {
     private static final int VISIBLE_ROWS = 5;
 
     private final List<CreativeTabSection> sections;
+    private int hiddenRows;
+    private List<ItemStack> layoutItems = List.of();
     private Collection<ItemStack> displayItems = List.of();
     private Set<ItemStack> searchItems = ItemStackLinkedSet.createTypeAndComponentsSet();
     private List<SectionLayout> sectionLayouts = List.of();
@@ -40,34 +43,52 @@ public final class SectionedCreativeModeTab extends CreativeModeTab {
 
     @Override
     public void buildContents(ItemDisplayParameters parameters) {
-        List<ItemStack> newDisplayItems = new ArrayList<>();
-        Set<ItemStack> newSearchItems = ItemStackLinkedSet.createTypeAndComponentsSet();
-        Set<ItemStack> seenDisplayItems = ItemStackLinkedSet.createTypeAndComponentsSet();
-        List<SectionLayout> newLayouts = new ArrayList<>();
-
+        var owners = new Object2ObjectLinkedOpenCustomHashMap<ItemStack, CreativeTabSection>(ItemStackLinkedSet.TYPE_AND_TAG);
         for (CreativeTabSection section : sections) {
-            List<ItemStack> enabledItems = new ArrayList<>();
-            for (ItemStack stack : section.itemStacks()) {
-                if (stack.getItem().isEnabled(parameters.enabledFeatures()) && seenDisplayItems.add(stack)) {
-                    enabledItems.add(stack);
-                    newSearchItems.add(stack);
+            section.forEachStack(stack -> {
+                if (!stack.isEmpty() && stack.getItem().isEnabled(parameters.enabledFeatures())) {
+                    owners.putIfAbsent(stack.getCount() == 1 ? stack : stack.copyWithCount(1), section);
                 }
-            }
-
-            if (enabledItems.isEmpty()) {
-                continue;
-            }
-
-            int headingRow = newDisplayItems.size() / COLUMNS;
-            newLayouts.add(new SectionLayout(section.title(), section.bannerSprite().orElse(null), headingRow));
-            addEmptyRow(newDisplayItems);
-            newDisplayItems.addAll(enabledItems);
-            padToCompleteRow(newDisplayItems);
+            });
         }
 
-        displayItems = List.copyOf(newDisplayItems);
-        searchItems = newSearchItems;
-        sectionLayouts = List.copyOf(newLayouts);
+        // 先让 NeoForge 和脚本调整真实条目，再按事件输出顺序排版。
+        Set<ItemStack> display = ItemStackLinkedSet.createTypeAndComponentsSet();
+        Set<ItemStack> search = ItemStackLinkedSet.createTypeAndComponentsSet();
+        EventHooks.onCreativeModeTabBuildContents(this,
+                (params, output) -> output.acceptAll(owners.keySet()), parameters, (stack, visibility) -> {
+                    if (stack.isEmpty() || !stack.getItem().isEnabled(parameters.enabledFeatures())) return;
+                    if (visibility != TabVisibility.SEARCH_TAB_ONLY) display.add(stack);
+                    if (visibility != TabVisibility.PARENT_TAB_ONLY) search.add(stack);
+                });
+
+        List<ItemStack> grid = new ArrayList<>(display.size());
+        List<SectionLayout> headings = new ArrayList<>(sections.size());
+        CreativeTabSection current = null;
+        for (ItemStack stack : display) {
+            // 脚本新增物品跟随前一个分区，开头的新增物品保留在首个标题之前。
+            CreativeTabSection section = owners.get(stack);
+            if (section != null && section != current) {
+                current = section;
+                padToCompleteRow(grid);
+                int columns = COLUMNS;
+                headings.add(new SectionLayout(section.title(), section.bannerSprite().orElse(null), grid.size() / COLUMNS));
+                for (int i = 0; i < columns; i++) {
+                    grid.add(ItemStack.EMPTY);
+                }
+            }
+            grid.add(stack);
+        }
+        padToCompleteRow(grid);
+        displayItems = List.copyOf(display);
+        searchItems = search;
+        layoutItems = List.copyOf(grid);
+        hiddenRows = Math.max(0, grid.size() / COLUMNS - VISIBLE_ROWS);
+        sectionLayouts = List.copyOf(headings);
+    }
+
+    public List<ItemStack> layoutItems() {
+        return layoutItems;
     }
 
     @Override
@@ -95,14 +116,7 @@ public final class SectionedCreativeModeTab extends CreativeModeTab {
     }
 
     public int visibleStartRow(float scrollOffset) {
-        int hiddenRows = Math.max(Mth.positiveCeilDiv(displayItems.size(), COLUMNS) - VISIBLE_ROWS, 0);
-        return Math.max((int) (scrollOffset * hiddenRows + 0.5F), 0);
-    }
-
-    private static void addEmptyRow(List<ItemStack> items) {
-        for (int column = 0; column < COLUMNS; column++) {
-            items.add(ItemStack.EMPTY);
-        }
+        return Math.clamp(Math.round(scrollOffset * hiddenRows), 0, hiddenRows);
     }
 
     private static void padToCompleteRow(List<ItemStack> items) {
