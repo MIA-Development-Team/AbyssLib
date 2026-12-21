@@ -1,6 +1,8 @@
 package com.altnoir.abysslib.client.creative;
 
 import com.altnoir.abysslib.creative.SectionedCreativeModeTab;
+import com.altnoir.abysslib.creative.BannerStyle;
+import net.minecraft.network.chat.Component;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
@@ -12,21 +14,17 @@ import net.minecraft.client.renderer.RenderPipelines;
  * <p>由 {@code CreativeModeInventoryScreenMixin} 在
  * {@code CreativeModeInventoryScreen.extractBackground} 末尾调用 {@link #extract}：
  * 在标题占位行上画 sprite（有则 {@code blitSprite}）或默认绿色横幅，再写标题文字；
- * 同时维护可见标题行位掩码，供 {@code CustomCreativeSlot.isHighlightable} 屏蔽标题槽高亮。</p>
+ * 同时维护可见横幅槽位掩码，供 {@code CustomCreativeSlot.isHighlightable} 屏蔽标题槽高亮。</p>
  */
 public final class SectionedCreativeTabRenderer {
     private static final int VISIBLE_ROWS = 5;
     private static final int GRID_LEFT = 8;
     private static final int GRID_TOP = 17;
-    private static final int GRID_WIDTH = 162;
     private static final int ROW_HEIGHT = 18;
 
-    private static final int BACKGROUND = 0xFF182115;
-    private static final int BORDER_MUTED = 0xFF64843A;
-    private static final int BORDER_PRIMARY = 0xFF8CBA51;
     private static final int TEXT_HIGHLIGHT = 0xFFB7D986;
 
-    private static int visibleHeadingRows;
+    private static long visibleHeadingSlots;
 
     public static void extract(
             CreativeModeInventoryScreen screen,
@@ -37,7 +35,7 @@ public final class SectionedCreativeTabRenderer {
         int firstVisibleRow = tab.visibleStartRow(scrollOffset);
         int left = screen.getLeftPos() + GRID_LEFT;
         int top = screen.getTopPos() + GRID_TOP;
-        int headingRows = 0;
+        long headingSlots = 0;
 
         graphics.nextStratum();
         var headings = tab.sectionLayouts();
@@ -54,55 +52,67 @@ public final class SectionedCreativeTabRenderer {
             if (visibleRow >= VISIBLE_ROWS) {
                 break;
             }
-            headingRows |= 1 << visibleRow;
+            headingSlots |= ((1L << section.bannerUnits()) - 1) << (visibleRow * 9);
 
             int y = top + visibleRow * ROW_HEIGHT;
+            int width = section.bannerPixelWidth();
+            var style = tab.bannerStyle();
+            int color = TEXT_HIGHLIGHT;
+            boolean shadow = true;
             if (section.bannerSprite() != null) {
-                graphics.blitSprite(
-                        RenderPipelines.GUI_TEXTURED,
-                        section.bannerSprite(),
-                        left,
-                        y,
-                        GRID_WIDTH,
-                        ROW_HEIGHT
-                );
-            } else {
-                extractDefaultBanner(graphics, left, y);
+                graphics.blitSprite(RenderPipelines.GUI_TEXTURED, section.bannerSprite(), left, y, width, ROW_HEIGHT);
+            } else if (section.hasBannerTexture() || style instanceof BannerStyle.Texture) {
+                var texture = section.hasBannerTexture() ? section.bannerTexture() : ((BannerStyle.Texture) style).texture();
+                if (!texture.getPath().endsWith(".png")) texture = texture.withSuffix(".png");
+                graphics.blit(RenderPipelines.GUI_TEXTURED, texture, left, y, 0, 0, width, ROW_HEIGHT, width, ROW_HEIGHT);
+                color = 0xFFFFFFFF;
+            } else if (style instanceof BannerStyle.Colors colors) {
+                extractDefaultBanner(graphics, left, y, width, colors);
+                color = colors.text();
+                shadow = false;
             }
-            graphics.text(
-                    Minecraft.getInstance().font,
-                    section.title(),
-                    left + 7,
-                    y + 5,
-                    TEXT_HIGHLIGHT,
-                    false
-            );
+            var font = Minecraft.getInstance().font;
+            var title = section.title();
+            int available = width - 14;
+            int length = font.width(title);
+            if (length > available) {
+                int limit = available - font.width("…");
+                if (limit <= 0) continue;
+                title = Component.literal(font.substrByWidth(title, limit).getString() + "…");
+                length = font.width(title);
+            }
+            var plate = section.titlePlate();
+            if (plate.enabled()) {
+                graphics.fill(left + 7 - plate.padX(), y + 5 - plate.padY(), left + 7 + length + plate.padX(),
+                        y + 5 + font.lineHeight + plate.padY(), plate.argbColor());
+            }
+            graphics.text(font, title, left + 7, y + 5, color, shadow);
         }
-        visibleHeadingRows = headingRows;
+        visibleHeadingSlots = headingSlots;
     }
 
     public static boolean isHeadingSlot(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= VISIBLE_ROWS * 9) {
             return false;
         }
-        return (visibleHeadingRows & 1 << (slotIndex / 9)) != 0;
+        return (visibleHeadingSlots & 1L << slotIndex) != 0;
     }
 
     public static void clearHeadingSlots() {
-        visibleHeadingRows = 0;
+        visibleHeadingSlots = 0;
     }
 
-    private static void extractDefaultBanner(GuiGraphicsExtractor graphics, int left, int top) {
-        graphics.fill(left, top, left + GRID_WIDTH, top + ROW_HEIGHT, BACKGROUND);
-        graphics.fill(left, top, left + 1, top + ROW_HEIGHT, BORDER_MUTED);
-        graphics.fill(left + GRID_WIDTH - 1, top, left + GRID_WIDTH, top + ROW_HEIGHT, BORDER_MUTED);
-        graphics.fill(left + 1, top, left + GRID_WIDTH, top + 1, BORDER_PRIMARY);
+    private static void extractDefaultBanner(GuiGraphicsExtractor graphics, int left, int top, int width, BannerStyle.Colors colors) {
+        graphics.fill(left, top, left + width, top + ROW_HEIGHT, colors.background());
+        graphics.fill(left, top, left + 1, top + ROW_HEIGHT, colors.borderMuted());
+        graphics.fill(left + width - 1, top, left + width, top + ROW_HEIGHT, colors.borderMuted());
+        graphics.fill(left + 1, top, left + width, top + 1, colors.borderPrimary());
         graphics.fill(
                 left + 1,
                 top + ROW_HEIGHT - 1,
-                left + GRID_WIDTH,
+                left + width,
                 top + ROW_HEIGHT,
-                BORDER_MUTED
+                colors.borderMuted()
         );
     }
 

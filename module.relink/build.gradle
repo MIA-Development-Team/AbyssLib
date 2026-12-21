@@ -11,8 +11,3 @@ neoForge {
         }
     }
 }
-
-dependencies {
-    // The datagen API references Reginth types; runtime code does not.
-    compileOnly project(":abysslib-reginth${mod_mc_suffix}")
-}

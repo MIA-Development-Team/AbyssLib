@@ -1,5 +1,6 @@
 package com.altnoir.abysslib.structure;
 
+import com.google.common.cache.CacheBuilder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkGenerator;
@@ -10,7 +11,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 // 按生成器、profile 和网格单元缓存布局。
@@ -21,9 +21,10 @@ public final class ALStructureLayoutCache {
 
     private static final int MAX_ENTRIES = 256;
 
-    private static final Map<Key, Layout> CACHE = new ConcurrentHashMap<>();
+    private static final Map<Key, Layout> CACHE = CacheBuilder.newBuilder()
+            .maximumSize(MAX_ENTRIES).<Key, Layout>build().asMap();
 
-    public record Key(ChunkGenerator generator, ALGridProfile profile, long cell) {
+    public record Key(ALJigsawStructure structure, long seed, ChunkGenerator generator, ALGridProfile profile, long cell) {
     }
 
     public record Layout(BlockPos anchor, List<StructurePiece> pieces, Map<Long, List<StructurePiece>> piecesByChunk) {
@@ -52,9 +53,6 @@ public final class ALStructureLayoutCache {
     }
 
     public static Layout get(Key key, Supplier<Layout> factory) {
-        if (CACHE.size() >= MAX_ENTRIES) {
-            CACHE.clear();
-        }
         return CACHE.computeIfAbsent(key, k -> factory.get());
     }
 

@@ -2,8 +2,9 @@ package com.altnoir.abysslib.mixin.structure;
 
 import com.altnoir.abysslib.structure.ALStructureLimits;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.StructureBlockEntity;
 import net.minecraft.world.level.block.state.properties.StructureMode;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,19 +24,16 @@ public abstract class StructureBlockEntityMixin {
 
     @ModifyConstant(method = "loadAdditional", constant = @Constant(intValue = 48), require = 0)
     private int abysslib$widenSizeUpper(int original) {
-        ALStructureLimits.structureBlockSizeApplied = true;
         return ALStructureLimits.STRUCTURE_BLOCK_MAX_SIZE;
     }
 
     @ModifyConstant(method = "loadAdditional", constant = @Constant(intValue = -48), require = 0)
     private int abysslib$widenOffsetLower(int original) {
-        ALStructureLimits.structureBlockSizeApplied = true;
         return -ALStructureLimits.STRUCTURE_BLOCK_MAX_SIZE;
     }
 
     @ModifyConstant(method = "detectSize", constant = @Constant(intValue = 80), require = 0)
     private int abysslib$widenDetectRange(int original) {
-        ALStructureLimits.detectRangeApplied = true;
         return ALStructureLimits.STRUCTURE_BLOCK_DETECT_RANGE;
     }
 
@@ -43,58 +41,36 @@ public abstract class StructureBlockEntityMixin {
     private void abysslib$fastCornerSearch(BlockPos minPos, BlockPos maxPos, CallbackInfoReturnable<Stream<BlockPos>> cir) {
         StructureBlockEntity self = (StructureBlockEntity) (Object) this;
         Level level = self.getLevel();
-        if (level == null) {
-            cir.setReturnValue(Stream.empty());
-            return;
-        }
+        if (!(level instanceof ServerLevel server)) return;
 
-        BlockPos center = self.getBlockPos();
-        String selfName = self.getStructureName();
-        int radius = ALStructureLimits.STRUCTURE_BLOCK_DETECT_RANGE;
-        int yMin = level.getMinY();
-        int yMax = level.getMaxY();
-        int budget = ALStructureLimits.CORNER_SEARCH_CHECK_BUDGET;
-
-        List<BlockPos> found = new ArrayList<>(2);
-        int checks = 0;
-
-        search:
-        for (int r = 0; r <= radius; r++) {
-            for (int dx = -r; dx <= r; dx++) {
-                int ax = Math.abs(dx);
-                for (int dy = -r; dy <= r; dy++) {
-                    int ay = Math.abs(dy);
-                    for (int dz = -r; dz <= r; dz++) {
-                        // 更小半径已检查过内部位置。
-                        if (Math.max(ax, Math.max(ay, Math.abs(dz))) != r) {
-                            continue;
-                        }
-                        int y = center.getY() + dy;
-                        if (y < yMin || y > yMax) {
-                            continue;
-                        }
-                        if (++checks > budget) {
-                            break search;
-                        }
-
-                        BlockPos pos = new BlockPos(center.getX() + dx, y, center.getZ() + dz);
-                        if (!level.getBlockState(pos).is(Blocks.STRUCTURE_BLOCK)) {
-                            continue;
-                        }
-                        if (level.getBlockEntity(pos) instanceof StructureBlockEntity other
-                                && other.getMode() == StructureMode.CORNER
-                                && Objects.equals(selfName, other.getStructureName())) {
-                            found.add(other.getBlockPos().immutable());
-                            if (found.size() >= 2) {
-                                break search;
-                            }
-                        }
+        List<BlockPos> found = new ArrayList<>();
+        boolean incomplete = false;
+        for (int x = minPos.getX() >> 4; x <= maxPos.getX() >> 4; x++) {
+            for (int z = minPos.getZ() >> 4; z <= maxPos.getZ() >> 4; z++) {
+                var chunk = server.getChunkSource().getChunkNow(x, z);
+                if (chunk == null) {
+                    incomplete = true;
+                    continue;
+                }
+                for (var entity : chunk.getBlockEntities().values()) {
+                    if (!(entity instanceof StructureBlockEntity corner) || corner.isRemoved()
+                            || corner.getMode() != StructureMode.CORNER
+                            || !Objects.equals(self.getStructureName(), corner.getStructureName())) continue;
+                    BlockPos pos = corner.getBlockPos();
+                    if (pos.getX() >= minPos.getX() && pos.getX() <= maxPos.getX()
+                            && pos.getZ() >= minPos.getZ() && pos.getZ() <= maxPos.getZ()
+                            && pos.getY() >= minPos.getY() && pos.getY() <= maxPos.getY()) {
+                        found.add(pos);
                     }
                 }
             }
         }
-
-        ALStructureLimits.detectRangeApplied = true;
+        if (incomplete) {
+            server.players().stream().filter(player -> player.canUseGameMasterBlocks()
+                    && self.getBlockPos().closerToCenterThan(player.position(), 8))
+                    .forEach(player -> player.sendSystemMessage(Component.translatableWithFallback(
+                            "abysslib.atlas.partial_search", "Structure detection skipped unloaded chunks.")));
+        }
         cir.setReturnValue(found.stream());
     }
 }

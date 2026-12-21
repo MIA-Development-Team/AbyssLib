@@ -7,6 +7,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 
+import net.neoforged.neoforge.data.loading.DatagenModLoader;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelDispatcher;
 import org.jspecify.annotations.Nullable;
 
@@ -281,7 +282,7 @@ public class BlockBuilder<T extends Block, P> extends AbstractBuilder<Block, T, 
      * @return this {@link BlockBuilder}
      */
     public BlockBuilder<T, P> defaultLoot() {
-        return loot(ReginthBlockLootTables::dropSelf);
+        return scheduleLoot(ReginthBlockLootTables::defaultDrop);
     }
 
     /**
@@ -295,6 +296,27 @@ public class BlockBuilder<T extends Block, P> extends AbstractBuilder<Block, T, 
      * @return this {@link BlockBuilder}
      */
     public BlockBuilder<T, P> loot(NonNullBiConsumer<ReginthBlockLootTables, T> cons) {
+        if (lootSource != null) {
+            throw new IllegalStateException("Duplicate loot definition for " + getName()
+                    + " from " + lootSource + " and " + caller() + ". Use overrideLoot to replace it.");
+        }
+        return overrideLoot(cons);
+    }
+
+    private String lootSource;
+
+    private static String caller() {
+        return StackWalker.getInstance().walk(frames -> frames
+                .filter(frame -> !frame.getClassName().equals(BlockBuilder.class.getName()))
+                .findFirst().map(Object::toString).orElse("unknown"));
+    }
+
+    public BlockBuilder<T, P> overrideLoot(NonNullBiConsumer<ReginthBlockLootTables, T> cons) {
+        if (DatagenModLoader.isRunningDataGen()) lootSource = caller();
+        return scheduleLoot(cons);
+    }
+
+    private BlockBuilder<T, P> scheduleLoot(NonNullBiConsumer<ReginthBlockLootTables, T> cons) {
         return setData(ProviderType.LOOT, (ctx, prov) -> prov.addLootAction(LootType.BLOCK, tb -> {
             if (ctx.getEntry().getLootTable().isPresent()) {
                 cons.accept(tb, ctx.getEntry());

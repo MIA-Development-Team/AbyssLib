@@ -4,9 +4,6 @@
   "package": "com.altnoir.abysslib.mixin.structure",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
-    "JigsawMaxDistanceMixin",
-    "JigsawPlacementMixin",
-    "JigsawStructureMixin",
     "ServerboundSetStructureBlockPacketMixin",
     "StructureBlockEntityMixin"
   ],

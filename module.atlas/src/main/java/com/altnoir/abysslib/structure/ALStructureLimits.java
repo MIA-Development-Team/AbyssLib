@@ -18,18 +18,4 @@ public final class ALStructureLimits {
     public static final int JIGSAW_MAX_DISTANCE_FROM_CENTER = 256;
 
     public static final int JIGSAW_MAX_DEPTH = 128;
-
-    public static final int CORNER_SEARCH_CHECK_BUDGET = 2_000_000;
-
-    // 目标代码运行后由对应 mixin 置位。
-
-    public static volatile boolean structureBlockSizeApplied = false;
-
-    public static volatile boolean detectRangeApplied = false;
-
-    public static volatile boolean jigsawRangeApplied = false;
-
-    public static volatile boolean jigsawVerifyApplied = false;
-
-    public static volatile boolean placeJigsawApplied = false;
 }

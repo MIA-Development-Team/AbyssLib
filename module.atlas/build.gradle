@@ -11,7 +11,3 @@ neoForge {
         }
     }
 }
-
-dependencies {
-    compileOnly project(":abysslib-reginth${mod_mc_suffix}")
-}

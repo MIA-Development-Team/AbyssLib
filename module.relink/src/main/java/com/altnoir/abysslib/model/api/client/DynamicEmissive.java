@@ -1,6 +1,10 @@
 package com.altnoir.abysslib.model.api.client;
 
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.SectionPos;
+import java.util.HashSet;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
@@ -33,5 +37,32 @@ public final class DynamicEmissive {
     @Nullable
     public static Provider provider(Identifier blockId) {
         return PROVIDERS.get(blockId);
+    }
+    public static void refresh(BlockPos position) {
+        refreshAll(List.of(position));
+    }
+
+    /** Call after publishing the new provider state. Only boundary changes affect adjacent sections. */
+    public static void refreshAll(Iterable<? extends BlockPos> changed) {
+        var client = Minecraft.getInstance();
+        var level = client.level;
+        if (level == null) return;
+        var sections = new HashSet<SectionPos>();
+        for (BlockPos pos : changed) {
+            for (int x = (pos.getX() - 1) >> 4; x <= (pos.getX() + 1) >> 4; x++) {
+                for (int y = (pos.getY() - 1) >> 4; y <= (pos.getY() + 1) >> 4; y++) {
+                    for (int z = (pos.getZ() - 1) >> 4; z <= (pos.getZ() + 1) >> 4; z++) {
+                        sections.add(SectionPos.of(x, y, z));
+                    }
+                }
+            }
+        }
+        if (sections.isEmpty()) return;
+        client.execute(() -> {
+            if (client.level != level) return;
+            for (var section : sections) {
+                client.levelRenderer.setSectionDirty(section.x(), section.y(), section.z());
+            }
+        });
     }
 }

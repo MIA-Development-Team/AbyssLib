@@ -20,57 +20,18 @@ public final class ALStructureEnhancementCheck {
     }
 
     public static void onCommonSetup(FMLCommonSetupEvent event) {
-        event.enqueueWork(() -> report("mod 加载完成", false));
+        event.enqueueWork(() -> report("mod 加载完成"));
     }
 
     public static void onServerStarted(ServerStartedEvent event) {
-        report("世界数据包加载完成", true);
+        report("世界数据包加载完成");
     }
 
-    private static void report(String phase, boolean runtimePhase) {
-        // 先初始化 codec，再检查对应的 mixin 标志。
-        try {
-            Class.forName("net.minecraft.world.level.levelgen.structure.structures.JigsawStructure",
-                    true, ALStructureEnhancementCheck.class.getClassLoader());
-        } catch (Throwable t) {
-            AbyssLibAtlas.LOGGER.warn("[AbyssLib/Atlas] 无法强制初始化 JigsawStructure，jigsaw 放宽自检可能不准：{}", t.toString());
+    private static void report(String phase) {
+        Boolean verified = verifyStructureBlockNbt();
+        if (Boolean.FALSE.equals(verified)) {
+            AbyssLibAtlas.LOGGER.warn("Structure block size extension unavailable during {}", phase);
         }
-
-        Boolean nbt = verifyStructureBlockNbt();
-        boolean codec = ALStructureLimits.jigsawRangeApplied;
-        boolean verify = ALStructureLimits.jigsawVerifyApplied;
-        boolean placeCmd = ALStructureLimits.placeJigsawApplied;
-        boolean detect = ALStructureLimits.detectRangeApplied;
-
-        AbyssLibAtlas.LOGGER.info(
-                "[AbyssLib/Atlas] 原版结构限制放宽（{}）-> jigsaw: distance={}, depth={} [codec={}, verifyRange={}, placeCommand={}]"
-                        + " | 结构方块: max={}, name={}, detectRange={} [nbt={}, detect={}]",
-                phase,
-                ALStructureLimits.JIGSAW_MAX_DISTANCE_FROM_CENTER,
-                ALStructureLimits.JIGSAW_MAX_DEPTH,
-                state(codec, runtimePhase),
-                state(verify, runtimePhase),
-                placeCmd ? "OK" : "待命令调用",
-                ALStructureLimits.STRUCTURE_BLOCK_MAX_SIZE,
-                ALStructureLimits.STRUCTURE_BLOCK_NAME_LENGTH,
-                ALStructureLimits.STRUCTURE_BLOCK_DETECT_RANGE,
-                nbt == null ? "无法验证" : state(nbt, runtimePhase),
-                detect ? "OK" : "待首次使用");
-
-        boolean hardFailure = !codec || Boolean.FALSE.equals(nbt) || (runtimePhase && !verify);
-        if (hardFailure) {
-            AbyssLibAtlas.LOGGER.warn(
-                    "[AbyssLib/Atlas] 有注入点未生效（通常是原版类结构变化或被其它模组覆盖）。"
-                            + "排查：确认 abysslib.mixins.json 已注册、搜索启动日志里的 mixin 报错、"
-                            + "并核对目标常量是否仍在原版对应方法中。");
-        }
-    }
-
-    private static String state(boolean flag, boolean runtimePhase) {
-        if (flag) {
-            return "OK";
-        }
-        return runtimePhase ? "未生效" : "待运行时";
     }
 
     private static Boolean verifyStructureBlockNbt() {

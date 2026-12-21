@@ -1,15 +1,24 @@
 # AbyssLib (26.1.2)
 
+## 2.0.0 正式版与迁移说明
+
+用对应 Minecraft 版本的 JDK 运行 `./gradlew build publishToMavenLocal`，在下游构建中启用 `mavenLocal()`。完整包与三个独立模块使用同一版本号。旧版示例中的依赖版本应替换为 `2.0.0`。首次验证使用新世界。
+
+- **Reginth** 保留链式注册。方块的默认掉落可由 `.loot(...)` 替代。重复声明时使用 `.overrideLoot(...)` 明确替换。在独立的方块掉落生成器中使用 `overrideLoot(block, builder)`。手写资源仍按原流程处理。
+- **Atlas** 将 `ALStructureDatagen.register` 的实参改为原版 `RegistrySetBuilder`。只有主动选用扩展类型才能突破原版拼图限制。省略 `grid_profile` 可按普通候选区块生成。可选 `cave_floor_search` 使用 `min_y`、`clearance` 和 `horizontal_samples`，未找到合适洞底时跳过本次生成。结构方块只检测已加载区块的同名角落。
+- **Relink** 模型生成器接受方块或其 Supplier。发光回调会在区块构建线程执行，先发布线程安全的状态快照，再调用 `DynamicEmissive.refresh(pos)` 或 `refreshAll(changedPositions)`。批量更新应传入新增与移除的位置，工具会合并受影响的渲染区段。Athena 已安装时仍由其处理对应格式。
+
+
 Altnoir 系列模组的公共前置库（NeoForge **26.1.2.94** / Java 25 / moddev 2.0.143）。
 
 - 包名：`com.altnoir.abysslib`
 - 作者：Altnoir
 - 分支：`26.1.2-NeoForge`（独立 git worktree：`D:\Minecraft\ModDev\AbyssLib-26.1.2`）
-- 版本：`1.0-03`（以根目录 `gradle.properties` 为准）
+- 版本：`2.0.0`（以根目录 `gradle.properties` 为准）
 
 > 与 1.21.1 线（`1.21.1-NeoForge`）的差异：**API 不通用**。
 > - 26.1 使用 `Identifier`（无 `ResourceLocation`）、`GuiGraphicsExtractor`/`RenderPipelines` 渲染管线；
-> - 分区栏为 MIA-26.1 模型（分区持 `ResourceKey<CreativeModeTab>` + `Identifier` + 可选 bannerSprite），不是 1.21.1 的 populator + BannerStyle 模型；
+> - 分区栏保留可选的 bannerSprite，也支持动态 populator 和 BannerStyle；
 > - 访问创造栏私有成员用 **mixin `@Shadow`**（不用 AT）；
 > - 当前包含 `Reginth`（注册框架）、`ReLink`（模型加载器）与 `Atlas`（结构扩展），均已接入 26.1.2 构建。
 
@@ -168,7 +177,7 @@ public final class MyItems {
 
 ```gradle
 repositories {
-    maven { url = file("../AbyssLib-26.1.2/repo") }   // 本地发布仓库（先 ./gradlew publish）
+    maven { url = uri("https://maven.ringlo.im/releases") }
     // 不再需要 maven.gegy.dev：Registrate 已源码内嵌，本库 POM 里没有外部 Registrate 依赖
 }
 
@@ -192,7 +201,7 @@ mods.toml 声明：
 [[dependencies.你的modid]]
 modId = "abysslib"          # 只装单模块时用 abysslib_reginth
 type = "required"
-versionRange = "[1.0,)"
+versionRange = "[2.0.0,3)"
 ordering = "AFTER"
 side = "BOTH"
 ```
@@ -202,7 +211,7 @@ side = "BOTH"
 - 渲染/屏蔽靠 `abysslib_reginth.mixins.json`（`compatibilityLevel JAVA_25`，两个 mixin 均在 `client` 段）。
   模块里还留着 `META-INF/accesstransformer.cfg`（`CreativeModeInventoryScreen.selectedTab/scrollOffs`）——
   实际用的是 mixin `@Shadow`，该 AT **可能是历史遗留**（未清理，保留以零风险；确认无用后可删）。
-- 分区每占用一整个标题行（displayItems 内为真实 EMPTY 占位）；滚动行号公式与 26.1 `ItemPickerMenu` 一致。
+- 横幅按配置占用 1–9 格。只有客户端布局 `layoutItems` 包含占位格，滚动行数按布局计算。展示和搜索集合只包含真实物品。
 - 数据生成注意：多模组并存时 Registrate 的 unassociated BLOCK_TAGS 生成器存在并发竞态，世界生成标签建议用自定义 DataProvider 在 addTags 阶段直填。
 
 ## 许可与第三方声明

@@ -1,10 +1,9 @@
 package com.altnoir.abysslib.structure;
 
-import com.altnoir.abysslib.reginth.AbstractReginth;
-import com.altnoir.abysslib.reginth.providers.DataProviderInitializer;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.core.RegistrySetBuilder;
 import net.minecraft.data.worldgen.BootstrapContext;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.Biome;
@@ -76,11 +75,7 @@ public final class ALStructureDatagen {
                         new ALGridPlacement(profiles.getOrThrow(profileKey))));
     }
 
-    public void register(AbstractReginth<?> reginth) {
-        this.register(reginth.getDataGenInitializer());
-    }
-
-    public void register(DataProviderInitializer initializer) {
+    public void register(RegistrySetBuilder initializer) {
         if (!this.profiles.isEmpty()) {
             initializer.add(ALGridProfile.KEY, this::bootstrapProfiles);
         }

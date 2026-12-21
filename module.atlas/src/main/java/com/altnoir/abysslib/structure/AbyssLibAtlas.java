@@ -5,6 +5,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
 import org.slf4j.Logger;
 
@@ -21,6 +22,7 @@ public class AbyssLibAtlas {
         modEventBus.addListener(ALStructureEnhancementCheck::onCommonSetup);
 
         NeoForge.EVENT_BUS.addListener(ALStructureEnhancementCheck::onServerStarted);
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> ALStructureLayoutCache.clear());
 
         modEventBus.addListener(ALGridProfile::registerDataPackRegistry);
         ALStructurePlacements.register(modEventBus);
