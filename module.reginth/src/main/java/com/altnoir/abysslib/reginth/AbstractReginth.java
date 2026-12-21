@@ -12,7 +12,6 @@ import com.altnoir.abysslib.reginth.util.OneTimeEventReceiver;
 import com.altnoir.abysslib.reginth.util.entry.ItemEntry;
 import com.altnoir.abysslib.reginth.util.entry.RegistryEntry;
 import com.altnoir.abysslib.reginth.util.nullness.*;
-import com.google.common.base.Preconditions;
 import com.google.common.collect.*;
 import com.mojang.serialization.Codec;
 import net.minecraft.Util;
@@ -85,92 +84,6 @@ public abstract class AbstractReginth<S extends AbstractReginth<S>> {
     private static final Logger log = LogManager.getLogger(AbstractReginth.class);
 
 
-    private final class Registration<R, T extends R> {
-        private final ResourceLocation name;
-        private final ResourceKey<? extends Registry<R>> type;
-        private final NonNullSupplier<? extends T> creator;
-        private final RegistryEntry<R, T> delegate;
-        private final List<NonNullConsumer<? super T>> callbacks = new ArrayList<>();
-
-        Registration(ResourceLocation name, ResourceKey<? extends Registry<R>> type, NonNullSupplier<? extends T> creator, NonNullFunction<DeferredHolder<R, T>, ? extends RegistryEntry<R, T>> entryFactory) {
-            this.name = name;
-            this.type = type;
-            this.creator = creator.lazy();
-            this.delegate = entryFactory.apply(DeferredHolder.create(type, name));
-        }
-
-        void register(RegisterEvent event) {
-            T entry = creator.get();
-            event.register(type, rh -> rh.register(name, entry));
-            callbacks.forEach(c -> c.accept(entry));
-            callbacks.clear();
-        }
-
-        void addRegisterCallback(NonNullConsumer<? super T> callback) {
-            Preconditions.checkNotNull(callback, "Callback must not be null");
-            callbacks.add(callback);
-        }
-
-        public ResourceLocation getName() {
-            return this.name;
-        }
-
-        public ResourceKey<? extends Registry<R>> getType() {
-            return this.type;
-        }
-
-        public NonNullSupplier<? extends T> getCreator() {
-            return this.creator;
-        }
-
-        public RegistryEntry<R, T> getDelegate() {
-            return this.delegate;
-        }
-
-        @Override
-        public boolean equals(final Object o) {
-            if (o == this) return true;
-            if (!(o instanceof AbstractReginth<?>.Registration<?, ?> other)) return false;
-            final Object this$name = this.getName();
-            final Object other$name = other.getName();
-            if (!Objects.equals(this$name, other$name)) return false;
-            final Object this$type = this.getType();
-            final Object other$type = other.getType();
-            if (!Objects.equals(this$type, other$type)) return false;
-            final Object this$creator = this.getCreator();
-            final Object other$creator = other.getCreator();
-            if (!Objects.equals(this$creator, other$creator)) return false;
-            final Object this$delegate = this.getDelegate();
-            final Object other$delegate = other.getDelegate();
-            if (!Objects.equals(this$delegate, other$delegate)) return false;
-            final Object this$callbacks = this.callbacks;
-            final Object other$callbacks = other.callbacks;
-            return this$callbacks == null ? other$callbacks == null : this$callbacks.equals(other$callbacks);
-        }
-
-        @Override
-        public int hashCode() {
-            final int PRIME = 59;
-            int result = 1;
-            final Object $name = this.getName();
-            result = result * PRIME + ($name == null ? 43 : $name.hashCode());
-            final Object $type = this.getType();
-            result = result * PRIME + ($type == null ? 43 : $type.hashCode());
-            final Object $creator = this.getCreator();
-            result = result * PRIME + ($creator == null ? 43 : $creator.hashCode());
-            final Object $delegate = this.getDelegate();
-            result = result * PRIME + ($delegate == null ? 43 : $delegate.hashCode());
-            final Object $callbacks = this.callbacks;
-            result = result * PRIME + ($callbacks == null ? 43 : $callbacks.hashCode());
-            return result;
-        }
-
-        @Override
-        public String toString() {
-            return "AbstractReginth.Registration(name=" + this.getName() + ", type=" + this.getType() + ", creator=" + this.getCreator() + ", delegate=" + this.getDelegate() + ", callbacks=" + this.callbacks + ")";
-        }
-    }
-
     /**
      * Checks if Minecraft is running from a dev environment. Enables certain debug logging.
      *
@@ -188,10 +101,8 @@ public abstract class AbstractReginth<S extends AbstractReginth<S>> {
     /**
      * Entry-less callbacks that are invoked after the registry type has completely finished
      */
-    private final Multimap<ResourceKey<? extends Registry<?>>, Runnable> afterRegisterCallbacks = HashMultimap.create();
-    private final Set<ResourceKey<? extends Registry<?>>> completedRegistrations = new HashSet<>();
-    private final Table<Pair<String, ResourceKey<? extends Registry<?>>>, ProviderType<?>, Consumer<? extends ReginthProvider>> datagensByEntry = HashBasedTable.create();
-    private final ListMultimap<ProviderType<?>, @NonnullType NonNullConsumer<? extends ReginthProvider>> datagens = ArrayListMultimap.create();
+    private final RegistrationLifecycle lifecycle = new RegistrationLifecycle();
+    private final DataGeneratorSchedule generators = new DataGeneratorSchedule();
     private final Multimap<ResourceKey<CreativeModeTab>, Consumer<CreativeModeTabModifier>> creativeModeTabModifiers = ArrayListMultimap.create();
     private ResourceKey<CreativeModeTab> defaultCreativeModeTab = CreativeModeTabs.SEARCH;
     private final NonNullSupplier<Boolean> doDatagen = NonNullSupplier.lazy(DatagenModLoader::isRunningDataGen);
@@ -309,10 +220,7 @@ public abstract class AbstractReginth<S extends AbstractReginth<S>> {
      */
     protected void onRegisterLate(RegisterEvent event) {
         ResourceKey<? extends Registry<?>> type = event.getRegistryKey();
-        Collection<Runnable> callbacks = afterRegisterCallbacks.get(type);
-        callbacks.forEach(Runnable::run);
-        callbacks.clear();
-        completedRegistrations.add(type);
+        lifecycle.complete(type);
     }
 
     /**
@@ -475,7 +383,7 @@ public abstract class AbstractReginth<S extends AbstractReginth<S>> {
      * @return This {@link AbstractReginth} instance
      */
     public <R> S addRegisterCallback(ResourceKey<? extends Registry<R>> registryType, Runnable callback) {
-        afterRegisterCallbacks.put(registryType, callback);
+        lifecycle.after(registryType, callback);
         return self();
     }
 
@@ -487,7 +395,7 @@ public abstract class AbstractReginth<S extends AbstractReginth<S>> {
      * @return {@code true} iff the given registry has finished the registration step
      */
     public <R> boolean isRegistered(ResourceKey<? extends Registry<R>> registryType) {
-        return completedRegistrations.contains(registryType);
+        return lifecycle.completed(registryType);
     }
 
     /**
@@ -533,12 +441,9 @@ public abstract class AbstractReginth<S extends AbstractReginth<S>> {
      */
     public <P extends ReginthProvider, R> S setDataGenerator(String entry, ResourceKey<? extends Registry<R>> registryType, ProviderType<? extends P> type, NonNullConsumer<? extends P> cons) {
         if (!doDatagen.get()) return self();
-        @SuppressWarnings("null")
-        Consumer<? extends ReginthProvider> existing = datagensByEntry.put(Pair.of(entry, registryType), type, cons);
-        if (existing != null) {
-            datagens.remove(type, existing);
-        }
-        return addDataGenerator(type, cons);
+        if (provider != null) throw new IllegalStateException("Data generators already initialized");
+        generators.replace(type, Pair.of(entry, registryType), cons);
+        return self();
     }
 
     /**
@@ -555,7 +460,7 @@ public abstract class AbstractReginth<S extends AbstractReginth<S>> {
         if (doDatagen.get()) {
             if (provider != null)
                 throw new IllegalStateException("Cannot add data generator after construction of root generator");
-            datagens.put(type, cons);
+            generators.append(type, cons);
         }
         return self();
     }
@@ -614,16 +519,6 @@ public abstract class AbstractReginth<S extends AbstractReginth<S>> {
         return Component.translatable(key);
     }
 
-    @SuppressWarnings("null")
-    private Optional<Pair<String, ResourceKey<? extends Registry<?>>>> getEntryForGenerator(ProviderType<?> type, NonNullConsumer<? extends ReginthProvider> generator) {
-        for (Map.Entry<Pair<String, ResourceKey<? extends Registry<?>>>, Consumer<? extends ReginthProvider>> e : datagensByEntry.column(type).entrySet()) {
-            if (e.getValue() == generator) {
-                return Optional.of(e.getKey());
-            }
-        }
-        return Optional.empty();
-    }
-
     /**
      * For internal use, calls upon registered data generators to actually create their data.
      *
@@ -634,10 +529,11 @@ public abstract class AbstractReginth<S extends AbstractReginth<S>> {
     @SuppressWarnings("unchecked")
     public <T extends ReginthProvider> void genData(ProviderType<? extends T> type, T gen) {
         if (!doDatagen.get()) return;
-        datagens.get(type).forEach(cons -> {
+        generators.tasks(type).forEach(task -> {
+            var cons = task.action();
             Optional<Pair<String, ResourceKey<? extends Registry<?>>>> entry = null;
             if (log.isEnabled(Level.DEBUG, DebugMarkers.DATA)) {
-                entry = getEntryForGenerator(type, cons);
+                entry = task.owner();
                 if (entry.isPresent()) {
                     log.debug(DebugMarkers.DATA, "Generating data of type {} for entry {} [{}]", ReginthDataProvider.getTypeName(type), entry.get().getLeft(), entry.get().getRight().location());
                 } else {
@@ -648,7 +544,7 @@ public abstract class AbstractReginth<S extends AbstractReginth<S>> {
                 ((Consumer<T>) cons).accept(gen);
             } catch (Exception e) {
                 if (entry == null) {
-                    entry = getEntryForGenerator(type, cons);
+                    entry = task.owner();
                 }
                 Message err;
                 if (entry.isPresent()) {

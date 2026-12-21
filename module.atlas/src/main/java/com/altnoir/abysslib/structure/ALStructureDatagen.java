@@ -1,7 +1,5 @@
 package com.altnoir.abysslib.structure;
 
-import com.altnoir.abysslib.reginth.AbstractReginth;
-import com.altnoir.abysslib.reginth.providers.DataProviderInitializer;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.RegistrySetBuilder;
@@ -12,11 +10,9 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
-import net.neoforged.neoforge.registries.DataPackRegistryEvent;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.function.BiFunction;
 
 /**
  * <b>一键助手</b>：把「grid profile + {@code atlas:jigsaw} 结构 + 配套 structure_set」三条 datagen 注册
@@ -25,7 +21,7 @@ import java.util.function.BiFunction;
  *
  * <h2>用法（放在消费方模组入口）</h2>
  * <pre>{@code
- * public MyMod(IEventBus modBus, ModContainer container) {
+ * public void addStructures(RegistrySetBuilder registrySetBuilder) {
  *     ALStructureDatagen.create()
  *         .profile(MyProfiles.ROAD, ALGridProfile.forRadius(256, 64, 10387312))
  *         .jigsaw(MyStructures.ROAD, MyStructureSets.ROADS, MyProfiles.ROAD,
@@ -36,11 +32,11 @@ import java.util.function.BiFunction;
  *                         pools.getOrThrow(MyPools.ROAD_START),
  *                         32, ConstantHeight.of(VerticalAnchor.absolute(0)), false,
  *                         Heightmap.Types.WORLD_SURFACE_WG, 256, profile))
- *         .register(MyMod.reginth());
+ *         .register(registrySetBuilder);
  * }
  * }</pre>
  *
- * <p>不想用这个助手也完全可以：直接往 {@code reginth().getDataGenInitializer()}
+ * <p>不想用这个助手也完全可以：直接往 {@code RegistrySetBuilder}
  * 里 {@code add(ALGridProfile.KEY / Registries.STRUCTURE / Registries.STRUCTURE_SET, ...)} 即可，
  * 两种写法产物完全一致（见 README §9.2 / §9.3）。
  */
@@ -117,13 +113,7 @@ public final class ALStructureDatagen {
                         new ALGridPlacement(profiles.getOrThrow(profileKey))));
     }
 
-    /** 接进 reginth：内部就是三条 {@code DataProviderInitializer#add}（空集合会跳过）。 */
-    public void register(AbstractReginth<?> reginth) {
-        this.register(reginth.getDataGenInitializer());
-    }
-
-    /** 接进 reginth 的 provider 初始化器（不想依赖 {@code AbstractReginth} 时的入口）。 */
-    public void register(DataProviderInitializer initializer) {
+    public void register(RegistrySetBuilder initializer) {
         if (!this.profiles.isEmpty()) {
             initializer.add(ALGridProfile.KEY, this::bootstrapProfiles);
         }

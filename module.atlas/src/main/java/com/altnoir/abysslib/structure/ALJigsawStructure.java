@@ -76,7 +76,7 @@ public class ALJigsawStructure extends Structure {
                             settingsCodec(instance),
                             StructureTemplatePool.CODEC.fieldOf("start_pool").forGetter(s -> s.startPool),
                             ResourceLocation.CODEC.optionalFieldOf("start_jigsaw_name").forGetter(s -> s.startJigsawName),
-                            Codec.intRange(0, 128).fieldOf("size").forGetter(s -> s.maxDepth),
+                            Codec.intRange(0, ALStructureLimits.JIGSAW_MAX_DEPTH).fieldOf("size").forGetter(s -> s.maxDepth),
                             HeightProvider.CODEC.fieldOf("start_height").forGetter(s -> s.startHeight),
                             Codec.BOOL.fieldOf("use_expansion_hack").forGetter(s -> s.useExpansionHack),
                             Heightmap.Types.CODEC.optionalFieldOf("project_start_to_heightmap").forGetter(s -> s.projectStartToHeightmap),
@@ -88,7 +88,8 @@ public class ALJigsawStructure extends Structure {
                             LiquidSettings.CODEC
                                     .optionalFieldOf("liquid_settings", JigsawStructure.DEFAULT_LIQUID_SETTINGS)
                                     .forGetter(s -> s.liquidSettings),
-                            RegistryFileCodec.create(ALGridProfile.KEY, ALGridProfile.CODEC).fieldOf("grid_profile").forGetter(s -> s.gridProfile))
+                            RegistryFileCodec.create(ALGridProfile.KEY, ALGridProfile.CODEC).optionalFieldOf("grid_profile").forGetter(s -> s.gridProfile),
+                            CaveFloorSearch.CODEC.optionalFieldOf("cave_floor_search").forGetter(s -> s.caveFloor))
                     .apply(instance, ALJigsawStructure::new));
 
     /** 同一条警告只打一次，避免每个 cell 刷屏。 */
@@ -104,7 +105,8 @@ public class ALJigsawStructure extends Structure {
     private final List<PoolAliasBinding> poolAliases;
     private final DimensionPadding dimensionPadding;
     private final LiquidSettings liquidSettings;
-    private final Holder<ALGridProfile> gridProfile;
+    private final Optional<Holder<ALGridProfile>> gridProfile;
+    private final Optional<CaveFloorSearch> caveFloor;
 
     /**
      * <b>datagen / 代码构造用的便利构造器</b>（对应原版 `JigsawStructure` 的同名重载，只多一个 profile）：
@@ -172,6 +174,26 @@ public class ALJigsawStructure extends Structure {
             LiquidSettings liquidSettings,
             Holder<ALGridProfile> gridProfile
     ) {
+        this(settings, startPool, startJigsawName, maxDepth, startHeight, useExpansionHack,
+                projectStartToHeightmap, maxDistanceFromCenter, poolAliases, dimensionPadding,
+                liquidSettings, Optional.of(gridProfile), Optional.empty());
+    }
+
+    public ALJigsawStructure(
+            Structure.StructureSettings settings,
+            Holder<StructureTemplatePool> startPool,
+            Optional<ResourceLocation> startJigsawName,
+            int maxDepth,
+            HeightProvider startHeight,
+            boolean useExpansionHack,
+            Optional<Heightmap.Types> projectStartToHeightmap,
+            int maxDistanceFromCenter,
+            List<PoolAliasBinding> poolAliases,
+            DimensionPadding dimensionPadding,
+            LiquidSettings liquidSettings,
+            Optional<Holder<ALGridProfile>> gridProfile,
+            Optional<CaveFloorSearch> caveFloor
+    ) {
         super(settings);
         this.startPool = startPool;
         this.startJigsawName = startJigsawName;
@@ -184,16 +206,20 @@ public class ALJigsawStructure extends Structure {
         this.dimensionPadding = dimensionPadding;
         this.liquidSettings = liquidSettings;
         this.gridProfile = gridProfile;
+        this.caveFloor = caveFloor;
     }
 
-    public Holder<ALGridProfile> gridProfile() {
+    public Optional<Holder<ALGridProfile>> gridProfile() {
         return this.gridProfile;
     }
 
     @Override
     protected Optional<Structure.GenerationStub> findGenerationPoint(Structure.GenerationContext context) {
         // 运行时才 .value()：数据包加载期 Holder 可能尚未绑定，构造器里解析会踩坑
-        final ALGridProfile profile = this.gridProfile.value();
+        if (gridProfile.isEmpty()) {
+            return start(context).flatMap(anchor -> assemble(context, anchor));
+        }
+        final ALGridProfile profile = gridProfile.orElseThrow().value();
         final ChunkPos here = context.chunkPos();
         final ChunkPos center = profile.nearestCenterChunk(context.seed(), here.x, here.z);
         if (center == null) {
@@ -210,7 +236,7 @@ public class ALJigsawStructure extends Structure {
         }
 
         final ALStructureLayoutCache.Layout layout = ALStructureLayoutCache.get(
-                new ALStructureLayoutCache.Key(context.chunkGenerator(), profile, ChunkPos.asLong(center.x, center.z)),
+                new ALStructureLayoutCache.Key(this, context.seed(), context.chunkGenerator(), profile, ChunkPos.asLong(center.x, center.z)),
                 () -> this.buildLayout(context, profile, center, heightAccessor));
 
         if (layout.pieces().isEmpty()) {
@@ -255,13 +281,31 @@ public class ALJigsawStructure extends Structure {
                 heightAccessor,
                 incoming.validBiome());
 
-        final int y = this.startHeight.sample(
-                centered.random(), new WorldGenerationContext(centered.chunkGenerator(), heightAccessor));
-        final BlockPos anchor = new BlockPos(center.getMinBlockX(), y, center.getMinBlockZ());
+        var origin = start(centered);
+        if (origin.isEmpty()) {
+            return new ALStructureLayoutCache.Layout(new BlockPos(center.getMinBlockX(), 0, center.getMinBlockZ()), List.of(), Map.of());
+        }
+        BlockPos anchor = origin.get();
+        var stub = assemble(centered, anchor);
+        return stub.map(s -> {
+                    List<StructurePiece> pieces = List.copyOf(s.getPiecesBuilder().build().pieces());
+                    // 索引在此构建（每个 cell 一次），把 per-chunk 的取用成本从 O(全量 piece) 降到 O(1)
+                    return new ALStructureLayoutCache.Layout(anchor, pieces, ALStructureLayoutCache.Layout.index(pieces));
+                })
+                .orElseGet(() -> new ALStructureLayoutCache.Layout(anchor, List.of(), Map.of()));
+    }
 
-        // 复用原版公开的拼装入口，不抄任何拼装算法
-        final Optional<Structure.GenerationStub> stub = JigsawPlacement.addPieces(
-                centered,
+    private Optional<BlockPos> start(Structure.GenerationContext context) {
+        int y = startHeight.sample(context.random(),
+                new WorldGenerationContext(context.chunkGenerator(), context.heightAccessor()));
+        if (caveFloor.isPresent()) return caveFloor.get().findStart(context, y);
+        ChunkPos chunk = context.chunkPos();
+        return Optional.of(new BlockPos(chunk.getMinBlockX(), y, chunk.getMinBlockZ()));
+    }
+
+    private Optional<Structure.GenerationStub> assemble(Structure.GenerationContext context, BlockPos anchor) {
+        return JigsawPlacement.addPieces(
+                context,
                 this.startPool,
                 this.startJigsawName,
                 this.maxDepth,
@@ -269,16 +313,9 @@ public class ALJigsawStructure extends Structure {
                 this.useExpansionHack,
                 this.projectStartToHeightmap,
                 this.maxDistanceFromCenter,
-                PoolAliasLookup.create(this.poolAliases, anchor, centered.seed()),
+                PoolAliasLookup.create(this.poolAliases, anchor, context.seed()),
                 this.dimensionPadding,
                 this.liquidSettings);
-
-        return stub.map(s -> {
-                    List<StructurePiece> pieces = List.copyOf(s.getPiecesBuilder().build().pieces());
-                    // 索引在此构建（每个 cell 一次），把 per-chunk 的取用成本从 O(全量 piece) 降到 O(1)
-                    return new ALStructureLayoutCache.Layout(anchor, pieces, ALStructureLayoutCache.Layout.index(pieces));
-                })
-                .orElseGet(() -> new ALStructureLayoutCache.Layout(anchor, List.of(), Map.of()));
     }
 
     @Override

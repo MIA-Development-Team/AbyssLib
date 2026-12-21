@@ -33,6 +33,7 @@ public class ReginthBlockLootTables extends VanillaBlockLoot implements ReginthL
 
     @Override
     protected void generate() {
+        definitions.clear();
         callback.accept(this);
     }
 
@@ -212,7 +213,37 @@ public class ReginthBlockLootTables extends VanillaBlockLoot implements ReginthL
 
     /** Generated override to expose protected method: {@link BlockLootSubProvider#add} */
     @Override
-    public void add(Block p_250610_, LootTable.Builder p_249817_) { super.add(p_250610_, p_249817_); }
+    public void add(Block block, LootTable.Builder builder) {
+        define(block, builder, Priority.EXPLICIT);
+    }
+
+    private enum Priority { DEFAULT, EXPLICIT, OVERRIDE }
+    private record Definition(Priority priority, String source) {}
+    private final java.util.Map<Object, Definition> definitions = new java.util.HashMap<>();
+
+    public void defaultDrop(Block block) {
+        define(block, createSingleItemTable(block), Priority.DEFAULT);
+    }
+
+    public void overrideLoot(Block block, LootTable.Builder builder) {
+        define(block, builder, Priority.OVERRIDE);
+    }
+
+    private void define(Block block, LootTable.Builder builder, Priority priority) {
+        var id = block.getLootTable();
+        Definition previous = definitions.get(id);
+        if (previous != null && previous.priority().compareTo(priority) > 0) return;
+        String source = priority == Priority.DEFAULT ? "default" : StackWalker.getInstance().walk(frames ->
+                frames.filter(frame -> !frame.getClassName().equals(ReginthBlockLootTables.class.getName())
+                                && !frame.getClassName().startsWith("net.minecraft."))
+                        .findFirst().map(Object::toString).orElse("unknown"));
+        if (previous != null && previous.priority() == priority) {
+            throw new IllegalStateException("Duplicate loot table " + id + " from " + previous.source()
+                    + " and " + source + ". Use overrideLoot for an intentional replacement.");
+        }
+        definitions.put(id, new Definition(priority, source));
+        super.add(block, builder);
+    }
 
     // GENERATED END
 }

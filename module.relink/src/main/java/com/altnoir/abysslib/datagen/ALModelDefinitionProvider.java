@@ -1,7 +1,7 @@
 package com.altnoir.abysslib.datagen;
 
 import com.mojang.logging.LogUtils;
-import com.altnoir.abysslib.reginth.util.entry.BlockEntry;
+import java.util.function.Supplier;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
@@ -93,14 +93,14 @@ public abstract class ALModelDefinitionProvider implements DataProvider {
     }
 
     // ------------------------------------------------------------------
-    // 类型入口（Block / Registrate BlockEntry 两种写法）
+    // 类型入口（Block / Supplier 两种写法）
     // ------------------------------------------------------------------
 
     public ALModelDefinition ctm(Block block) {
         return definition(block, ALModelDefinition.Type.CTM);
     }
 
-    public ALModelDefinition ctm(BlockEntry<? extends Block> block) {
+    public ALModelDefinition ctm(Supplier<? extends Block> block) {
         return ctm(block.get());
     }
 
@@ -108,7 +108,7 @@ public abstract class ALModelDefinitionProvider implements DataProvider {
         return definition(block, ALModelDefinition.Type.CARPET_CTM);
     }
 
-    public ALModelDefinition carpetCtm(BlockEntry<? extends Block> block) {
+    public ALModelDefinition carpetCtm(Supplier<? extends Block> block) {
         return carpetCtm(block.get());
     }
 
@@ -116,7 +116,7 @@ public abstract class ALModelDefinitionProvider implements DataProvider {
         return definition(block, ALModelDefinition.Type.PANE_CTM);
     }
 
-    public ALModelDefinition paneCtm(BlockEntry<? extends Block> block) {
+    public ALModelDefinition paneCtm(Supplier<? extends Block> block) {
         return paneCtm(block.get());
     }
 
@@ -124,7 +124,7 @@ public abstract class ALModelDefinitionProvider implements DataProvider {
         return definition(block, ALModelDefinition.Type.GIANT);
     }
 
-    public ALModelDefinition giant(BlockEntry<? extends Block> block) {
+    public ALModelDefinition giant(Supplier<? extends Block> block) {
         return giant(block.get());
     }
 
@@ -132,7 +132,7 @@ public abstract class ALModelDefinitionProvider implements DataProvider {
         return definition(block, ALModelDefinition.Type.MURAL);
     }
 
-    public ALModelDefinition mural(BlockEntry<? extends Block> block) {
+    public ALModelDefinition mural(Supplier<? extends Block> block) {
         return mural(block.get());
     }
 
@@ -140,7 +140,7 @@ public abstract class ALModelDefinitionProvider implements DataProvider {
         return definition(block, ALModelDefinition.Type.PILLAR);
     }
 
-    public ALModelDefinition pillar(BlockEntry<? extends Block> block) {
+    public ALModelDefinition pillar(Supplier<? extends Block> block) {
         return pillar(block.get());
     }
 
@@ -148,7 +148,7 @@ public abstract class ALModelDefinitionProvider implements DataProvider {
         return definition(block, ALModelDefinition.Type.LIMITED_PILLAR);
     }
 
-    public ALModelDefinition limitedPillar(BlockEntry<? extends Block> block) {
+    public ALModelDefinition limitedPillar(Supplier<? extends Block> block) {
         return limitedPillar(block.get());
     }
 
@@ -156,7 +156,7 @@ public abstract class ALModelDefinitionProvider implements DataProvider {
         return definition(block, ALModelDefinition.Type.PANE_PILLAR);
     }
 
-    public ALModelDefinition panePillar(BlockEntry<? extends Block> block) {
+    public ALModelDefinition panePillar(Supplier<? extends Block> block) {
         return panePillar(block.get());
     }
 

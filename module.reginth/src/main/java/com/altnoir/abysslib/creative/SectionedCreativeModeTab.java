@@ -13,6 +13,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -93,10 +94,16 @@ public final class SectionedCreativeModeTab extends CreativeModeTab {
                     if (visibility != TabVisibility.PARENT_TAB_ONLY) search.add(stack);
                 });
 
-        List<ItemStack> grid = new ArrayList<>(display.size());
+        displayItems = List.copyOf(display);
+        searchItems = search;
+        buildLayout(owners);
+    }
+
+    private void buildLayout(Map<ItemStack, CreativeTabSection> owners) {
+        List<ItemStack> grid = new ArrayList<>(displayItems.size());
         List<SectionLayout> headings = new ArrayList<>(sections.size());
         CreativeTabSection current = null;
-        for (ItemStack stack : display) {
+        for (ItemStack stack : displayItems) {
             // 脚本新增物品跟随前一个分区，开头的新增物品保留在首个标题之前。
             CreativeTabSection section = owners.get(stack);
             if (section != null && section != current) {
@@ -112,8 +119,6 @@ public final class SectionedCreativeModeTab extends CreativeModeTab {
             grid.add(stack);
         }
         padToCompleteRow(grid);
-        displayItems = List.copyOf(display);
-        searchItems = search;
         layoutItems = List.copyOf(grid);
         hiddenRows = Math.max(0, grid.size() / COLUMNS - VISIBLE_ROWS);
         sectionLayouts = List.copyOf(headings);

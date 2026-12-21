@@ -5,6 +5,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import org.slf4j.Logger;
 
@@ -36,6 +37,7 @@ public class AbyssLibAtlas {
 
         // 游戏总线：世界数据包加载完成后二次汇报（verifyRange 这类注入要等数据包解析才会置位）
         NeoForge.EVENT_BUS.addListener(ALStructureEnhancementCheck::onServerStarted);
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> ALStructureLayoutCache.clear());
 
         // 原版世界生成扩展：atlas:per_chunk（放置）、atlas:grid_profile（数据包注册表）、atlas:jigsaw（结构类型）
         modEventBus.addListener(ALGridProfile::registerDataPackRegistry);

@@ -1,5 +1,14 @@
 # AbyssLib
 
+## 2.0.0 正式版与迁移说明
+
+用对应 Minecraft 版本的 JDK 运行 `./gradlew build publishToMavenLocal`，在下游构建中启用 `mavenLocal()`。完整包与三个独立模块使用同一版本号。旧版示例中的依赖版本应替换为 `2.0.0`。首次验证使用新世界。
+
+- **Reginth** 保留链式注册。方块的默认掉落可由 `.loot(...)` 替代。重复声明时使用 `.overrideLoot(...)` 明确替换。在独立的方块掉落生成器中使用 `overrideLoot(block, builder)`。手写资源仍按原流程处理。
+- **Atlas** 将 `ALStructureDatagen.register` 的实参改为原版 `RegistrySetBuilder`。只有主动选用扩展类型才能突破原版拼图限制。省略 `grid_profile` 可按普通候选区块生成。可选 `cave_floor_search` 使用 `min_y`、`clearance` 和 `horizontal_samples`，未找到合适洞底时跳过本次生成。结构方块只检测已加载区块的同名角落。
+- **Relink** 模型生成器接受方块或其 Supplier。发光回调会在区块构建线程执行，先发布线程安全的状态快照，再调用 `DynamicEmissive.refresh(pos)` 或 `refreshAll(changedPositions)`。批量更新应传入新增与移除的位置，工具会合并受影响的渲染区段。Athena 已安装时仍由其处理对应格式。
+
+
 Altnoir 系列模组的公共前置库。**NeoForge 1.21.1 / Java 21** · 包名 `com.altnoir.abysslib` · [许可与第三方声明](THIRD_PARTY_NOTICES.md)
 
 本库是**模块化**的：三个功能模块各自是一个可单独安装的模组，另有一个聚合包把三者装在一起。
@@ -9,7 +18,7 @@ Altnoir 系列模组的公共前置库。**NeoForge 1.21.1 / Java 21** · 包名
 | **AbyssLib**（聚合） | `abysslib-1.21.1` | `abysslib` | — | 内嵌下面三个模块的 jar，**装这一个就等于装全部** | [§0.1](#01-装哪个-jar) |
 | **AbyssLib-Reginth** | `abysslib-reginth-1.21.1` | `abysslib_reginth` | — | 注册框架 `Reginth`（fork 自 Registrate）+ 分区式创造栏 | [§2](#2-注册框架-reginth) · [§4](#4-分区式创造栏) |
 | **AbyssLib-ReLink** | `abysslib-relink-1.21.1` | `abysslib_relink` | **`relink:`** | 贴图材质链接：CTM / 动态模型 / 两套发光（移植自 Athena，**并兼容 `athena:` 旧写法**） | [§3](#3-内置模型加载器) |
-| **AbyssLib-Atlas** | `abysslib-atlas-1.21.1` | `abysslib_atlas` | **`atlas:`** | 结构扩展：放宽原版上限 + per-chunk 放置 + `atlas:jigsaw` | [§9](#9-原版结构扩展per-chunk-放置与-atlasjigsaw) |
+| **AbyssLib-Atlas** | `abysslib-atlas-1.21.1` | `abysslib_atlas` | **`atlas:`** | 结构扩展：放宽结构方块上限 + per-chunk 放置 + `atlas:jigsaw` | [§9](#9-原版结构扩展per-chunk-放置与-atlasjigsaw) |
 
 > **为什么 artifactId 里带 `-1.21.1`**：本库**按 MC 版本分线**（另有 26.1 线，坐标
 > `com.altnoir:abysslib-26.1.2` / `com.altnoir:abysslib-reginth-26.1.2`）。两条线用**同一个 group 和同一个
@@ -75,14 +84,13 @@ repositories {
 
 dependencies {
     // 全套（聚合包）：注册框架 + 模型加载器 + 结构扩展都在这一份里
-    implementation("com.altnoir:abysslib-1.21.1:1.0.0")
+    implementation("com.altnoir:abysslib-1.21.1:2.0.0")
 
     // 或按需只引某一个功能模块（可单独安装、不含 Reginth）：
-    // implementation("com.altnoir:abysslib-reginth-1.21.1:1.0.0")
-    // implementation("com.altnoir:abysslib-relink-1.21.1:1.0.0")
-    // implementation("com.altnoir:abysslib-atlas-1.21.1:1.0.0")
-    // 要在单独模块上用 datagen 助手，再加一条（见 §0.3）：
-    // compileOnly("com.altnoir:abysslib-reginth-1.21.1:1.0.0")
+    // implementation("com.altnoir:abysslib-reginth-1.21.1:2.0.0")
+    // implementation("com.altnoir:abysslib-relink-1.21.1:2.0.0")
+    // implementation("com.altnoir:abysslib-atlas-1.21.1:2.0.0")
+
 }
 ```
 
@@ -95,39 +103,15 @@ dependencies {
 | 只要 CTM / 动态模型 / 发光 | `abysslib-relink-1.21.1` | `AbyssLib - ReLink` / `abysslib_relink` |
 | 只要结构扩展 | `abysslib-atlas-1.21.1` | `AbyssLib - Atlas` / `abysslib_atlas` |
 
-> 完整坐标 = `com.altnoir:<artifactId>:<mod_version>`，例如 `com.altnoir:abysslib-1.21.1:1.0.0`。
+> 完整坐标 = `com.altnoir:<artifactId>:<mod_version>`，例如 `com.altnoir:abysslib-1.21.1:2.0.0`。
 > **别漏掉 artifactId 里的 `-1.21.1`** —— 那是 MC 线标识（见文件开头的说明），写漏了会解析不到。
 
 > 表中"运行时需要的 mod"只是**最少**要求：单装 ReLink / Atlas **不需要**再装 `abysslib-reginth-1.21.1`
-> （它们不内嵌、运行时不引用 Reginth）。Reginth 是**开发期可选依赖**，见 [§0.2](#02-reginth-是可选依赖)。
+> 数据生成同样独立。
 
 ### 0.2 Reginth 是可选依赖
 
-**运行时**：`abysslib-relink-1.21.1` 与 `abysslib-atlas-1.21.1` 的 jar 里**没有任何**引用 reginth 的类会随游戏加载——
-编译期扫过 `.class` 常量池，全模块只有两个类出现 `abysslib/reginth` 引用：
-
-| 模块 | 唯一引用 reginth 的类 | 用途 |
-|---|---|---|
-| ReLink | `ALModelDefinitionProvider` | CTM / 动态模型**定义 datagen** 的基类 |
-| Atlas | `ALStructureDatagen` | `atlas:jigsaw` / `per_chunk` / `grid_profile` 的 datagen 注册入口 |
-
-这两个类都不带类级注解、不被 `META-INF/services` 引用、也不在 `neoforge.mods.toml` 里声明依赖，
-**只有你自己在 `GatherDataEvent` 里 `new` 它们时才需要 Reginth**。所以：
-
-| 你的情况 | 要不要引 Reginth |
-|---|---|
-| 用聚合包 `abysslib-1.21.1` | **不用**。聚合包 `jarJar` 内嵌全部三个模块，聚合 POM 里 Reginth 是传递依赖，datagen 开箱可用 |
-| 单装 ReLink / Atlas，**要** datagen 助手 | 加一条 `compileOnly("com.altnoir:abysslib-reginth-1.21.1:1.0.0")` |
-| 单装 ReLink / Atlas，**不要** datagen（自己手写 JSON） | 什么也不用加 |
-
-> 手写 JSON 的等价形式见 [§3.5](#35-用-datagen-生成定义推荐做法) 与 [§9.3](#93-手写-json-的等价形式)；
-> 两条通道产出的文件格式完全一致，都是普通资源/数据包文件。
-
-> **为什么不做成内嵌**：ReLink / Atlas 对 Reginth 只有**方法签名级**的 datagen 依赖，内嵌后聚合包里
-> Reginth 会出现 3 份（聚合包自身 1 份 + 两个模块各 1 份），聚合包体积从 356 KB 涨到 740 KB。
-> 运行时 jarJar 会按 GAV 去重、不会真的加载多份类，但那 384 KB 是白白的下载与磁盘占用。
-> 对比 AnvilLib：它对 `anvillib-util` 是**运行时核心依赖**（`AbstractRegistrum` 有 63 处引用），
-> 无法改成 `compileOnly`，所以它只能承受重复内嵌——本库的情况不同，可以去掉。
+ReLink 和 Atlas 的运行与数据生成均不需要 Reginth。
 
 **`neoforge.mods.toml`**：装聚合包装 `abysslib`；只装单个模块时把 `modId` 换成对应模块的 modid。
 
@@ -135,7 +119,7 @@ dependencies {
 [[dependencies.你的modid]]
 modId = "abysslib"          # 或用 abysslib_reginth / abysslib_relink / abysslib_atlas
 type = "required"
-versionRange = "[1.0,)"
+versionRange = "[2.0.0,3)"
 ordering = "AFTER"
 side = "BOTH"
 ```
@@ -228,17 +212,10 @@ AbyssLib/
 
 ```bash
 ./gradlew build      # 四个 jar 都在各自 module.*/build/libs/，文件名即新坐标
-./gradlew publish    # 四个坐标一起发布到 repo/（本地 file 仓库；见 §5 的说明）
+./gradlew publish    # 发布到 maven.ringlo.im/releases（需要凭证）
 ```
 
-> **子模块之间没有内嵌**：ReLink / Atlas 用 `compileOnly project(":abysslib-reginth-1.21.1")` 引 Reginth，
-> 因为它们的 datagen 助手只在**方法签名**里用了 Reginth 的 `BlockEntry` / `AbstractReginth`，
-> 运行时代码一处都不引用。聚合包再 `jarJar` 内嵌全部三个模块，所以聚合包里 Reginth **只有 1 份**。
-> 各 jar 体积：聚合 356 KB / Reginth 210 KB / ReLink 131 KB / Atlas 42 KB。
-
-> **消费方 datagen 前置条件**：只有当你（在消费方工程里）调用 `ALModelDefinitionProvider`
-> 或 `ALStructureDatagen` 时才需要 Reginth 在编译期可见。用聚合包时它随 POM 传递、无需额外声明；
-> 单装 ReLink / Atlas 时自己加一条 `compileOnly`，或干脆手写 JSON。详见 [§0.2](#02-reginth-是可选依赖)。
+三个子模块独立构建。聚合包各嵌入一份。
 
 **客户端边界**：ReLink 与 Reginth 的客户端部分都是 `@Mod(value = ..., dist = Dist.CLIENT)`，
 **专用服务端不会加载这些类**。mixin 分两份：`abysslib_relink.mixins.json`（仅 `client` 段）、
@@ -485,10 +462,7 @@ provider 在区块渲染工作线程上运行，应读取不可变快照，不�
 
 ### 3.5 用 datagen 生成定义（推荐做法）
 
-> **前置条件**：`ALModelDefinitionProvider` 的签名里用了 Reginth 的 `BlockEntry`，所以**你的工程编译期
-> 需要 Reginth 可见**。用聚合包 `abysslib-1.21.1` 时它随 POM 传递，开箱可用；单装 `abysslib-relink-1.21.1` 时请自行加
-> `compileOnly("com.altnoir:abysslib-reginth-1.21.1:1.0.0")`，否则改用 [§3.1](#31-三种摆放方式) 的手写 JSON。
-> 见 [§0.2](#02-reginth-是可选依赖)。
+模型定义接受 Block 或 Supplier<? extends Block>，无需引入 Reginth。
 
 `ALModelDefinitionProvider` 生成的是**定义目录**形式（`assets/<modid>/relink/<方块>.json`），
 **不改写 blockstate**，因此可以和你现有的 `RegistrateBlockstateProvider`（如 PoopSky 的 `BlockStateGen`）
@@ -711,16 +685,14 @@ repositories {
 dependencies {
     // 全套：注册框架 + 模型加载器 + 结构扩展都在聚合包里；无需声明 Registrate / Reginth 等额外依赖，
     // 也不要再 jarJar 它们。
-    implementation("com.altnoir:abysslib-1.21.1:1.0.0")
+    implementation("com.altnoir:abysslib-1.21.1:2.0.0")
 
     // 只想要某一个功能时，换成对应模块（见 §0.1）。注意这些模块**不含** Reginth：
-    // implementation("com.altnoir:abysslib-reginth-1.21.1:1.0.0")
-    // implementation("com.altnoir:abysslib-relink-1.21.1:1.0.0")
-    // implementation("com.altnoir:abysslib-atlas-1.21.1:1.0.0")
+    // implementation("com.altnoir:abysslib-reginth-1.21.1:2.0.0")
+    // implementation("com.altnoir:abysslib-relink-1.21.1:2.0.0")
+    // implementation("com.altnoir:abysslib-atlas-1.21.1:2.0.0")
 
-    // 单装 ReLink / Atlas 时，若要用库提供的 datagen 助手（§3.5 / §9.2）再补这一条；
-    // 不用 datagen（手写 JSON）就什么都不用加，运行时也不需要装 Reginth。
-    // compileOnly("com.altnoir:abysslib-reginth-1.21.1:1.0.0")
+
 }
 ```
 
@@ -891,13 +863,7 @@ AbyssLib/ReLink: emissive overlay enabled for '<blockstate>' (base=..., overlay=
 
 没有这行说明基贴图没找到同后缀贴图——检查后缀、贴图路径/命名空间、是否被 `emissiveExclude` 排除。
 
-**结构扩展的自检**（Atlas 模块，INFO 级，启动时必打两条）：
-```
-[AbyssLib/Atlas] 原版结构限制放宽（mod 加载完成）-> jigsaw: distance=256, depth=128 [codec=OK, verifyRange=待运行时, ...]
-[AbyssLib/Atlas] 原版结构限制放宽（世界数据包加载完成）-> ... [codec=OK, verifyRange=OK, ...]
-```
-
-第二条里 `verifyRange=OK` 才算真的生效（第一条时数据包还没解析，显示"待运行时"是正常的）。
+结构方块 NBT 尺寸自检失败时，Atlas 会输出警告。
 
 **贴图变成灰度 / 纯色？** 本库模型是**自己生成面**的，不读原版模型 JSON 里的 `tintindex`：
 
@@ -918,19 +884,9 @@ AbyssLib/ReLink: emissive overlay enabled for '<blockstate>' (base=..., overlay=
 **专用服务端报客户端类加载？** 不应发生。分区横幅在 `AbyssLibReginth`、模型加载器在 `AbyssLibReLink`
 （都是 `@Mod(dist = CLIENT)`）里初始化，ReLink 的 mixin 配置也只有 `client` 段。
 
-**单装 ReLink / Atlas 时 `RUN` 崩 / 报 `NoClassDefFoundError: com/altnoir/abysslib/reginth/...`？**
-不应发生。这两个模块的运行时代码一个类都不引用 reginth，已实测：单独装 `ReLink`（服务端 + 客户端）
-与 `Atlas`（服务端）均能正常启动，0 报错、0 缺类、0 mixin 失败。若确实遇到：
+**单装 ReLink / Atlas 时提示缺少 Reginth 类？**
 
-1. 确认你写的类有没有 `implements DataProvider` / `extends ALModelDefinitionProvider` / 调 `ALStructureDatagen` ——
-   这些只在 `GatherDataEvent`（`runData`）里才会被加载，游戏内不会；
-2. 确认没有把 `abysslib-reginth-1.21.1` 写成 `implementation` 却又在 `neoforge.mods.toml` 里要求它 ——
-   玩家侧不需要装它，`mods.toml` 也不应声明这个依赖；
-3. 清一次 `run/` 与 `build/` 再试（旧 jar 的残留会误导）。
-
-**datagen（`runData`）报 `找不到符号: BlockEntry` / `AbstractReginth`？** 说明你的工程编译期看不见 Reginth。
-用聚合包时不该出现；单装 ReLink / Atlas 时补 `compileOnly("com.altnoir:abysslib-reginth-1.21.1:1.0.0")`，
-或改用手写 JSON（见 [§0.2](#02-reginth-是可选依赖)）。
+2.0.0 的两个模块均可独立运行和生成数据。检查运行时是否混用了旧版 JAR，以及下游是否直接引用了 Reginth 类型。
 
 ---
 
@@ -978,8 +934,7 @@ Reginth 和 ReLink 的二进制包与源码包在 `META-INF/` 中携带各自的
 面向"要生成**超过原版 128 格**的大结构"的消费方：长道路、巨型地牢、跨群系的连续结构。
 不覆盖任何原版文件，也不需要安装其它结构库。
 
-> 本库另外放宽了原版上限（jigsaw `max_distance_from_center` 128→256、`size` 20→128、结构方块 48→128）。
-> 那属于"**能不能声明**"；本节解决的是"**能不能长出来**"——两者是互补的两层，缺一层都不成立。
+> Atlas 的拼图扩展只影响主动接入的类型。原版 minecraft:jigsaw 继续使用原版限制。
 
 ### 9.1 三个新增的类型
 
@@ -995,12 +950,7 @@ Reginth 和 ReLink 的二进制包与源码包在 `META-INF/` 中携带各自的
 
 ### 9.2 用 datagen 生成（推荐，走 reginth）
 
-> **前置条件**：`ALStructureDatagen#register` 的签名里用了 Reginth 的 `AbstractReginth` / `DataProviderInitializer`，
-> 所以**你的工程编译期需要 Reginth 可见**。用聚合包 `AbyssLib` 时它随 POM 传递，开箱可用；单装
-> `abysslib-atlas-1.21.1` 时请自行加 `compileOnly("com.altnoir:abysslib-reginth-1.21.1:1.0.0")`，
-> 否则改用 [§9.3](#93-手写-json-的等价形式) 的手写 JSON。见 [§0.2](#02-reginth-是可选依赖)。
-
-**不需要**自己写 `DatapackBuiltinEntriesProvider`：reginth 已经内置了这条通道。
+把下方的 RegistrySetBuilder 交给数据包注册表生成器。
 
 ```java
 // ① grid profile（数据包注册表元素）
@@ -1048,9 +998,8 @@ public static void bootstrap(BootstrapContext<StructureSet> ctx) {
 ```
 
 ```java
-// ④ 三行接进 reginth（放在模组入口构造器里即可，datagen 之外不会有副作用）
-public MyMod(IEventBus modBus, ModContainer container) {
-    DataProviderInitializer init = MyMod.reginth().getDataGenInitializer();
+// ④ 在数据生成阶段填充调用方的 RegistrySetBuilder
+public void addStructures(RegistrySetBuilder init) {
     init.add(ALGridProfile.KEY, MyGridProfiles::bootstrap);
     init.add(Registries.STRUCTURE, MyStructures::bootstrap);
     init.add(Registries.STRUCTURE_SET, MyStructureSets::bootstrap);
@@ -1083,7 +1032,7 @@ src/generated/resources/data/<你的modid>/worldgen/structure_set/roads.json
 于是"两处 profile 必须一致"这件事**不可能写错**。
 
 ```java
-public MyMod(IEventBus modBus, ModContainer container) {
+public void addStructures(RegistrySetBuilder registrySetBuilder) {
     ALStructureDatagen.create()
         .profile(MyProfiles.ROAD, ALGridProfile.forRadius(256, 64, 10387312))   // 由半径自动派生 footprint_chunks
         .jigsaw(MyStructures.ROAD, MyStructureSets.ROADS, MyProfiles.ROAD,
@@ -1094,7 +1043,7 @@ public MyMod(IEventBus modBus, ModContainer container) {
                         pools.getOrThrow(MyPools.ROAD_START),
                         32, ConstantHeight.of(VerticalAnchor.absolute(0)), false,
                         Heightmap.Types.WORLD_SURFACE_WG, 256, profile))
-        .register(MyMod.reginth());
+        .register(registrySetBuilder);
 }
 ```
 
@@ -1105,8 +1054,7 @@ public MyMod(IEventBus modBus, ModContainer container) {
 | `ALGridProfile.forRadius(maxDistance, spacing, salt)` | **自动派生 `footprint_chunks` = `ceil(半径 / 16)`**，并在**构造期**就校验 `spacing > separation` 与足迹是否重叠（抛 `IllegalArgumentException` 并给出建议值，比等数据包加载报错好定位） |
 | `ALStructureDatagen` | 三条注册收成一处；`jigsaw(...)` 顺带把 set 建好 → **profile 只写一次**，杜绝两边不一致；不想用它也完全可以（等价写法见上面 §9.2 与 §9.3） |
 
-> `ALStructureDatagen.structure(...)` 也需要 profile key（因为 `atlas:jigsaw` 一定引用 profile），
-> 而工厂里拿到的 `Holder` 是 bootstrap 期间解析的 —— 见上面的 ⚠️。
+> 使用网格时由结构和放置策略共享 profile。普通拼图可以省略 grid_profile。
 
 ### 9.3 手写 JSON 的等价形式
 
@@ -1164,7 +1112,7 @@ per-chunk 已经拿到了；再往上抬只是徒增最坏开销：
    256 → 512 就是 **4 倍**（1089 → 4225 个 chunk）。上限钉在 256，最坏足迹就被钉在 1089。
 2. **jigsaw 展开盒变大**：`JigsawPlacement` 的候选搜索空间随半径增长。好在**每个 cell 只展开一次**（有布局缓存），
    所以这是"每个结构一次"的成本，不是每 chunk 成本。
-3. **布局本身更大**：piece 更多 → 缓存里每份布局更占内存（缓存有 256 条上限，超限整体清空）。
+3. **布局本身更大**：piece 更多 → 缓存里每份布局更占内存（缓存有 256 条上限，超限逐项淘汰）。
 4. **`spacing` 被迫变大**：`footprint_chunks * 2 < spacing` 是硬校验 ⇒ 256 需要 `spacing > 32` chunk（≈520 格），
    即"巨型结构必须稀疏"。用 `ALGridProfile.forRadius(...)` 时会在**构造期**直接抛异常并告诉你需要多大 `spacing`。
 

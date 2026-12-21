@@ -6,14 +6,14 @@ import com.altnoir.abysslib.model.api.client.utils.ALUnbakedModelLoader;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 
 public class FactoryManagerImpl {
 
-    private static final Map<ResourceLocation, ALUnbakedModelLoader> FACTORIES = new HashMap<>();
+    private static final Map<ResourceLocation, ALUnbakedModelLoader> FACTORIES = new ConcurrentHashMap<>();
 
-    public static void register(ResourceLocation type, ALModelFactory factory) {
+    public static synchronized void register(ResourceLocation type, ALModelFactory factory) {
         if (FACTORIES.containsKey(type)) {
             throw new IllegalArgumentException("Factory already registered for type: " + type);
         }
@@ -25,6 +25,6 @@ public class FactoryManagerImpl {
     }
 
     public static Collection<ResourceLocation> getTypes() {
-        return FACTORIES.keySet();
+        return java.util.Set.copyOf(FACTORIES.keySet());
     }
 }

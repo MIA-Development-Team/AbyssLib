@@ -1,23 +1,6 @@
 package com.altnoir.abysslib.structure;
 
-/**
- * AbyssLib 对原版结构系统限制的放宽值（集中定义，便于统一调整与自检日志输出）。
- *
- * <p>背景：这些上限在原版里都是 <b>编译期内联常量</b>，例如
- * {@code StructureBlockEntity.MAX_SIZE_PER_AXIS = 48}、{@code JigsawStructure.MAX_TOTAL_STRUCTURE_RANGE = 128}
- * 都是 {@code public static final int}，javac 会把字面量内联进所有调用点的字节码，
- * 因此运行时"修改常量本身"是不可能的，只能对每个使用点做 {@code @ModifyConstant} / {@code @ModifyArg}。
- * 本类只提供"目标值"，实际替换在 {@code com.altnoir.abysslib.mixin.structure} 下完成。
- *
- * <p>取值依据（2026-09 定稿，同日把 jigsaw 距离上限由 512 收紧到 256）：
- * <ul>
- *   <li>jigsaw {@code max_distance_from_center} 128 → 256（per-chunk 已解决截断，无需再抬高到 512）</li>
- *   <li>jigsaw {@code size}（层深）20 → 128（对齐 Integrated API 的做法）</li>
- *   <li>结构方块单轴尺寸/偏移 48 → 128</li>
- *   <li>结构方块名长度（客户端输入框）128 → 256</li>
- *   <li>pool 元素 weight 保持原版 150，<b>不改</b></li>
- * </ul>
- */
+/** Structure blocks use extended bounds. Jigsaw limits only apply to Atlas structures. */
 public final class ALStructureLimits {
 
     private ALStructureLimits() {
@@ -68,30 +51,4 @@ public final class ALStructureLimits {
 
     /** jigsaw {@code size}（jigsaw 层深）上限（原版 20，Integrated API 用 128）。 */
     public static final int JIGSAW_MAX_DEPTH = 128;
-
-    /**
-     * 角块搜索的检查预算（熔断阈值，单位=方块查询次数）。
-     * <p>用途：当结构方块周围<b>不存在</b>配对的 CORNER 角块时，任何"向外扩张"的搜索都会退化成
-     * 扫满整个半径。Integrated API 只是把暴力搜索换成 {@code BlockPos.findClosestMatch}（靠命中提前退出），
-     * 没有最坏情况保护；本库额外加了这道熔断，保证按 Detect 永远不会卡住服务端。
-     * <p>200 万次 {@code getBlockState} 量级约 0.1~0.2 秒。
-     */
-    public static final int CORNER_SEARCH_CHECK_BUDGET = 2_000_000;
-
-    // ---- 自检标志：由 Mixin 的注入处理器在真正执行时置位，供 ALStructureEnhancementCheck 汇报 ----
-
-    /** {@code StructureBlockEntity#loadAdditional} 的 48/-48 是否已被替换。 */
-    public static volatile boolean structureBlockSizeApplied = false;
-
-    /** {@code StructureBlockEntity#detectSize} 的 80 + 角块搜索优化是否已生效。 */
-    public static volatile boolean detectRangeApplied = false;
-
-    /** {@code JigsawStructure} 的 codec 范围（距离/层深）是否已被放宽。 */
-    public static volatile boolean jigsawRangeApplied = false;
-
-    /** {@code JigsawStructure#verifyRange} 的 128 上限是否已被替换。 */
-    public static volatile boolean jigsawVerifyApplied = false;
-
-    /** {@code JigsawPlacement#generateJigsaw}（/place jigsaw 命令路径）的 128 是否已被替换。 */
-    public static volatile boolean placeJigsawApplied = false;
 }
