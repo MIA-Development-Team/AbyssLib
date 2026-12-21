@@ -65,3 +65,13 @@ dependencies {
     jarJar(api project(":abysslib-relink${mod_mc_suffix}"))
     jarJar(api project(":abysslib-atlas${mod_mc_suffix}"))
 }
+
+// Keep Modrinth previews separate from live CurseForge uploads.
+if (!providers.gradleProperty('uploadCurseForge').map { it == 'true' }.getOrElse(false)) {
+    publishMods {
+        modrinth {
+            projectId = providers.environmentVariable('MODRINTH_PROJECT_ID').orElse('preview-only')
+            minecraftVersions.add(project.minecraft_version)
+        }
+    }
+}

@@ -16,6 +16,18 @@ pipeline {
             }
         }
 
+        stage('Preview mod releases') {
+            when {
+                expression {
+                    def remote = sh(script: 'git remote get-url origin', returnStdout: true).trim()
+                    return remote ==~ /(?i)(https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)MIA-Development-Team\/AbyssLib(\.git)?/
+                }
+            }
+            steps {
+                sh 'RELEASE=true ./gradlew publishMods'
+            }
+        }
+
         stage('Build') {
             steps {
                 withCredentials([

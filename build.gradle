@@ -1,4 +1,5 @@
 plugins {
+    id 'me.modmuss50.mod-publish-plugin' version '2.2.0' apply false
     id 'net.neoforged.moddev' version '2.0.141' apply false
 }
 subprojects {
@@ -90,5 +91,39 @@ subprojects {
             downloadSources = true
             downloadJavadoc = true
         }
+    }
+}
+
+// Only a dedicated team release job may upload. Regular builds preview all four files.
+def cfOrder = ['reginth', 'atlas', 'relink', 'main']
+def cfProjects = cfOrder.collect { part -> subprojects.find { it.projectDir.name == "module.$part" } }
+def uploadCf = providers.gradleProperty('uploadCurseForge').orNull == 'true'
+if (uploadCf) {
+    def source = providers.environmentVariable('GIT_URL').orElse('').get()
+    if (!(source ==~ /(?i)(https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)MIA-Development-Team\/AbyssLib(\.git)?/) ||
+            System.getenv('RELEASE') != 'true' || !System.getenv('CURSEFORGE_TOKEN')) {
+        throw new GradleException('CurseForge uploads require a team checkout, RELEASE=true and CURSEFORGE_TOKEN')
+    }
+}
+cfProjects.eachWithIndex { p, index ->
+    p.pluginManager.apply('me.modmuss50.mod-publish-plugin')
+    p.publishMods {
+        dryRun = !uploadCf
+        file = p.tasks.named('jar').flatMap { it.archiveFile }
+        displayName = p.tasks.named('jar').flatMap { it.archiveFileName }
+        version = "${p.version}+${p.minecraft_version}"
+        type = p.projectDir.name == 'module.main' ? STABLE : BETA
+        modLoaders.add('neoforge')
+        changelog = "https://github.com/MIA-Development-Team/AbyssLib/blob/${p.minecraft_version}-NeoForge/README.md"
+        curseforge {
+            projectId = '1741823'
+            minecraftVersions.add(p.minecraft_version)
+            client = true
+            server = true
+            if (uploadCf) accessToken = p.providers.environmentVariable('CURSEFORGE_TOKEN')
+        }
+    }
+    p.tasks.matching { it.name == 'publishCurseforge' }.configureEach {
+        mustRunAfter(cfProjects.take(index).collect { "${it.path}:publishCurseforge" })
     }
 }
