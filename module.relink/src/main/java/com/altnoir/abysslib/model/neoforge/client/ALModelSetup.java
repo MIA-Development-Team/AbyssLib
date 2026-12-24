@@ -14,6 +14,9 @@ import com.altnoir.abysslib.model.impl.loading.ALModelDefinitions;
 import com.google.gson.JsonObject;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.client.renderer.texture.SpriteLoader;
+import net.minecraft.client.resources.model.sprite.AtlasManager;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
@@ -21,12 +24,15 @@ import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.TextureAtlasStitchedEvent;
 import net.neoforged.neoforge.client.resources.VanillaClientListeners;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Optional;
 
 public final class ALModelSetup {
+    private static volatile CompletableFuture<SpriteLoader.Preparations> pendingBlocks;
+    
     private ALModelSetup() {
     }
 
@@ -38,7 +44,10 @@ public final class ALModelSetup {
     }
 
     private static void onRegisterReloadListeners(AddClientReloadListenersEvent event) {
-        event.addListener(ALModelDefinitions.RELOAD_ID, ALModelDefinitions.RELOAD_LISTENER);
+        event.addListener(ALModelDefinitions.RELOAD_ID, (state, background, barrier, game) -> {
+            pendingBlocks = state.get(AtlasManager.PENDING_STITCH).get(AtlasIds.BLOCKS);
+            return ALModelDefinitions.RELOAD_LISTENER.reload(state, background, barrier, game);
+        });
         event.addDependency(ALModelDefinitions.RELOAD_ID, VanillaClientListeners.MODELS);
     }
 
@@ -54,7 +63,8 @@ public final class ALModelSetup {
         Map<BlockStateModel, BlockStateModel> overlayWrappers = new IdentityHashMap<>();
         Map<DynamicEmissive.Provider, Map<BlockStateModel, BlockStateModel>> dynamicWrappers = new IdentityHashMap<>();
         boolean overlayEnabled = ALClientConfig.overlayEnabled();
-        var overlayLookup = EmissiveSpriteIndex.bakingLookup(event.getTextureGetter());
+        var blocks = pendingBlocks.resultNow();
+        var overlayLookup = EmissiveSpriteIndex.bakingLookup(blocks::getSprite);
         models.replaceAll((state, original) -> {
             Identifier id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
             JsonObject raw = ALModelDefinitions.getRawData(id);
