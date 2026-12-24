@@ -84,9 +84,11 @@ public class Reginth extends AbstractReginth<Reginth> {
                     ReginthItemBuilder<T, P> builder =
                             ReginthItemBuilder.create(this, parent, name, callback, factory);
                     if (defaultCreativeTab != null && !ignoredCreativeTabEntries.contains(name)) {
-                        builder.tab(defaultCreativeTab);
                         if (defaultCreativeSection != null) {
                             defaultCreativeSection.add(modResource(name));
+                        }
+                        else {
+                            builder.tab(defaultCreativeTab);
                         }
                     }
                     return builder;
